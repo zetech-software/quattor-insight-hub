@@ -11,7 +11,28 @@ export async function fetchDieselUsage(): Promise<DieselUsage | null> {
   return error || !data ? null : (data as DieselUsage);
 }
 
-export async function saveDieselCalculation(requestId: string, calculation: Record<string, unknown>) {
-  const { error } = await rpc("save_diesel_calculation", { p_request_id: requestId, p_calculation: calculation });
-  return { error };
+export type SaveCalculationInputs = {
+  data: string;
+  numeroNF: string;
+  placaCT: string;
+  municipioBase: string;
+  volumeNF: number;
+  pesoLiquido: number;
+  massaEspecifica20NF: number;
+  temperaturaAmostra: number;
+  densidadeAmostra: number;
+  temperaturaCT: number;
+  situacaoSeta: number;
+};
+
+/**
+ * Envia apenas as entradas. O servidor recalcula os resultados e grava com o
+ * consumo de franquia no banco. Erros de regra chegam como código conhecido.
+ */
+export async function saveDieselCalculation(requestId: string, inputs: SaveCalculationInputs) {
+  const { data, error } = await supabase.functions.invoke<{ error?: string }>("save-calculation", {
+    body: { requestId, inputs },
+  });
+  if (error) return { error: { message: "Não foi possível salvar o cálculo. Tente novamente." } };
+  return { error: data?.error ? { message: data.error } : null };
 }

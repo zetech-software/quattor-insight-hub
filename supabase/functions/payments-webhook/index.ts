@@ -32,6 +32,9 @@ function contractTarget(event: Stripe.Event): ContractTarget | null {
       const id = idOf(invoice.parent?.subscription_details?.subscription ?? invoice.subscription);
       return id ? { id, mode: "subscription" } : null;
     }
+    // Estorno: o alvo é a própria cobrança; a sessão de Checkout é descoberta no provedor.
+    case "charge.refunded":
+      return { id: `ch_${event.data.object.id}`, mode: "payment" };
     default:
       return null;
   }
@@ -117,6 +120,33 @@ async function reconcile(db: Database, stripe: Stripe, environment: CatalogEnv, 
   };
 }
 
+/**
+ * Estorno (lógica do PR #3 adaptada ao modelo de contratos do PR #4):
+ * - compra avulsa (minicurso) totalmente estornada revoga o direito do módulo;
+ * - estorno parcial não altera o acesso;
+ * - estorno de assinatura só é registrado: a regra comercial de revogação está
+ *   pendente de decisão, então o contrato não é alterado.
+ */
+async function applyRefund(
+  db: Database, stripe: Stripe, environment: CatalogEnv, charge: Stripe.Charge,
+): Promise<string> {
+  if (charge.livemode !== (environment === "production")) throw new Error("Refund mode mismatch");
+  if (charge.amount_refunded < charge.amount) return "partial_refund";
+  const paymentIntentId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent : charge.payment_intent?.id;
+  if (!paymentIntentId) return "subscription_refund_rule_pending";
+  const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 10 });
+  for (const session of sessions.data) {
+    if (session.mode !== "payment" || session.metadata?.integration !== "quattor") continue;
+    const { error } = await db.from("stripe_contracts").update({ status: "refunded", updated_at: new Date().toISOString() })
+      .eq("environment", environment).eq("object_id", session.id).eq("mode", "payment")
+      .in("status", ["paid"]);
+    if (error) throw error;
+    return "payment_refunded";
+  }
+  return "no_payment_contract";
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const env = new URL(req.url).searchParams.get("env");
@@ -147,8 +177,13 @@ Deno.serve(async (req) => {
 
     let contract;
     let refused = false;
+    let note: string | null = null;
     try {
-      contract = await reconcile(db, createStripeClient(env), environment, target);
+      if (event.type === "charge.refunded") {
+        note = await applyRefund(db, createStripeClient(env), environment, event.data.object as Stripe.Charge);
+      } else {
+        contract = await reconcile(db, createStripeClient(env), environment, target);
+      }
     } catch (error) {
       refused = (error as { code?: string }).code === "INTERNAL_ACCOUNT";
       if (!refused) {
@@ -159,9 +194,10 @@ Deno.serve(async (req) => {
         throw error;
       }
     }
+    if (note) console.log("refund handling:", event.id, note);
     const { error: finishError } = await db.rpc("finish_stripe_event", {
       ...identity, p_token: token, p_status: refused ? "recusado" : "processado",
-      p_error: refused ? "internal_account" : null, p_contract: contract ?? null,
+      p_error: refused ? "internal_account" : note, p_contract: contract ?? null,
     });
     if (finishError) throw finishError;
     return Response.json({ received: true });

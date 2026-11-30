@@ -8,7 +8,7 @@ const signing = "whsec_fake_only";
 const price = { id: "price_demo", active: true, livemode: false, type: "recurring",
   product: "prod_demo", currency: "brl", unit_amount: 100, recurring: { interval: "month", interval_count: 1 } };
 const plan = { code: "demo", stripe_price_id: "price_demo", stripe_product_id: "prod_demo",
-  checkout_mode: "subscription", billing_period: "mensal", currency: "brl", amount_cents: 100 };
+  checkout_mode: "subscription", billing_period: "mensal", currency: "brl", amount_cents: 100, product: "diesel" };
 const metadata = { integration: "quattor", userId, planCode: "demo" };
 const item = () => ({ current_period_end: Math.floor(Date.now() / 1000) + 3600, price });
 const sub = { id: "sub_demo", livemode: false, customer: "cus_demo", status: "active",
@@ -25,7 +25,10 @@ let finishStatus: string;
 let mockedRoles = [{ role: "client" }];
 let mockedProfileActive = true;
 let mockedEmailConfirmed = true;
-let handlers: ((req: Request) => Promise<Response>)[] = [];
+// Contratos ativos devolvidos na consulta de cobrança duplicada.
+let mockedContracts: Record<string, unknown>[] = [];
+let lastContractPatch: { status?: string } | null;
+const handlers: ((req: Request) => Promise<Response>)[] = [];
 Deno.serve = ((handler: (req: Request) => Promise<Response>) => { handlers.push(handler); }) as typeof Deno.serve;
 
 for (const [key, value] of Object.entries({
@@ -45,7 +48,9 @@ globalThis.fetch = (async (input, init) => {
     case "/rest/v1/user_roles": return json(mockedRoles);
     case "/rest/v1/profiles": return json([{ is_active: mockedProfileActive }]);
     case "/rest/v1/subscription_plans": return json([plan]);
-    case "/rest/v1/stripe_contracts": return json([]);
+    case "/rest/v1/stripe_contracts":
+      if (init?.method === "PATCH") lastContractPatch = JSON.parse(String(init?.body));
+      return json(mockedContracts);
     case "/rest/v1/rpc/claim_stripe_event": return json(claimResult);
     case "/rest/v1/rpc/finish_stripe_event": {
       const args = JSON.parse(String(init?.body));
@@ -55,6 +60,7 @@ globalThis.fetch = (async (input, init) => {
     }
     case "/stripe/v1/prices/price_demo": return json(price);
     case "/stripe/v1/checkout/sessions":
+      if (url.searchParams.get("payment_intent")) return json({ data: [session], has_more: false });
       lastCheckout = new URLSearchParams(String(init?.body));
       lastKey = new Headers(init?.headers).get("idempotency-key");
       return json(session);
@@ -186,4 +192,49 @@ Deno.test("Only confirmed one-time payment creates course entitlement", async ()
   assert.equal(lastWrite?.status, "paid");
   assert.equal(lastWrite?.mode, "payment");
   assert.equal(finishStatus, "processado");
+});
+
+Deno.test("Checkout refuses a second subscription of the same product while one is active", async () => {
+  plan.checkout_mode = "subscription";
+  price.type = "recurring";
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  mockedContracts = [{ plan_code: "demo", status: "active", cancel_at_period_end: false, access_until: future }];
+  const refused = await checkout(checkoutReq());
+  assert.equal(refused.status, 409);
+  assert.equal(((await refused.json()) as { reason?: string }).reason, "already_subscribed");
+  // Já marcada para encerrar no fim do período: uma nova assinatura é permitida.
+  mockedContracts = [{ plan_code: "demo", status: "active", cancel_at_period_end: true, access_until: future }];
+  assert.equal((await checkout(checkoutReq())).status, 200);
+  // Contrato vencido não bloqueia nova contratação.
+  mockedContracts = [{ plan_code: "demo", status: "active", cancel_at_period_end: false, access_until: "2000-01-01T00:00:00Z" }];
+  assert.equal((await checkout(checkoutReq())).status, 200);
+  // Compra avulsa não passa pela regra de assinatura duplicada.
+  mockedContracts = [{ plan_code: "demo", status: "active", cancel_at_period_end: false, access_until: future }];
+  plan.checkout_mode = "payment";
+  price.type = "one_time";
+  assert.equal((await checkout(checkoutReq())).status, 200);
+  mockedContracts = [];
+  plan.checkout_mode = "subscription";
+  price.type = "recurring";
+});
+
+Deno.test("Full refund revokes a one-time course; partial and subscription refunds only register", async () => {
+  const charge = { id: "ch_demo", livemode: false, amount: 1500, amount_refunded: 1500, payment_intent: "pi_demo" };
+  // Estorno total de compra avulsa: o contrato do módulo passa a 'refunded'.
+  assert.equal((await webhook(webhookReq("charge.refunded", charge))).status, 200);
+  assert.equal(lastContractPatch?.status, "refunded");
+  assert.equal(lastWrite === null, true);
+  assert.equal(finishStatus, "processado");
+  // Estorno parcial: não altera o acesso.
+  lastContractPatch = null;
+  assert.equal((await webhook(webhookReq("charge.refunded", { ...charge, amount_refunded: 500 }))).status, 200);
+  assert.equal(lastContractPatch, null);
+  // Estorno de assinatura: registrado, sem alterar o contrato (regra comercial pendente).
+  assert.equal((await webhook(webhookReq("charge.refunded", { ...charge, payment_intent: null }))).status, 200);
+  assert.equal(lastContractPatch, null);
+  assert.equal(finishStatus, "processado");
+  // Evento de outro ambiente é recusado antes de qualquer alteração.
+  assert.equal((await webhook(webhookReq("charge.refunded", charge, true, undefined, "live"))).status, 503);
+  // Objeto de cobrança em ambiente diverso do evento: falha e fica para reenvio.
+  assert.equal((await webhook(webhookReq("charge.refunded", { ...charge, livemode: true }))).status, 500);
 });

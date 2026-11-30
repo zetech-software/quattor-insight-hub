@@ -5,9 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Loader2, Save, UserCircle } from "lucide-react";
+import { Building2, CreditCard, Loader2, Save, UserCircle } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { openCustomerPortal, fetchContracts, type ContractView } from "@/lib/contentApi";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDateTime } from "@/lib/calculationExport";
 
@@ -23,6 +24,20 @@ const statusLabels: Record<string, string> = {
   trial: "Período de teste",
   expired: "Vencida",
   cancelled: "Cancelada",
+};
+
+const contractStatusLabels: Record<string, string> = {
+  active: "Ativa",
+  trialing: "Em teste",
+  past_due: "Pagamento em atraso",
+  awaiting_payment: "Aguardando pagamento",
+  paused: "Pausada",
+  canceled: "Cancelada",
+  unpaid: "Sem pagamento",
+  incomplete: "Incompleta",
+  incomplete_expired: "Não concluída",
+  paid: "Pago",
+  refunded: "Estornado",
 };
 
 interface FormState {
@@ -57,6 +72,19 @@ const Perfil = () => {
   const [isActive, setIsActive] = useState(true);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [subscription, setSubscription] = useState<{ plan_name: string; status: string; expires_at: string | null } | null>(null);
+  const [contracts, setContracts] = useState<ContractView[]>([]);
+  const [openingPortal, setOpeningPortal] = useState(false);
+
+  const handlePortal = async () => {
+    setOpeningPortal(true);
+    const { error, url } = await openCustomerPortal(`${window.location.origin}/perfil`);
+    setOpeningPortal(false);
+    if (error || !url) {
+      toast({ title: "Não foi possível abrir o portal", description: error ?? undefined, variant: "destructive" });
+      return;
+    }
+    window.location.assign(url);
+  };
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -113,9 +141,15 @@ const Perfil = () => {
     } else {
       setSubscription(sub ?? null);
     }
+
+    // Contratos gerenciados pela Stripe (somente os da própria conta).
+    if (!isStaff) {
+      const { data: owned, error: ownedError } = await fetchContracts();
+      if (!ownedError && owned) setContracts(owned);
+    }
     setLoading(false);
 
-  }, [user]);
+  }, [user, isStaff]);
 
   useEffect(() => {
     void load();
@@ -329,6 +363,47 @@ const Perfil = () => {
                 </div>
               </CardContent>
             </Card>
+
+            {!isStaff && contracts.length > 0 && (
+              <Card>
+                <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+                  <CardTitle className="text-base font-heading">Produtos contratados</CardTitle>
+                  {contracts.some((c) => c.mode === "subscription") && (
+                    <Button variant="outline" size="sm" onClick={handlePortal} disabled={openingPortal}>
+                      {openingPortal ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <CreditCard className="h-4 w-4 mr-1" />}
+                      Gerenciar assinatura
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {contracts.map((c) => (
+                    <div key={`${c.mode}-${c.object_id}`} className="flex flex-wrap items-center justify-between gap-2 border-b last:border-0 pb-2 last:pb-0">
+                      <div>
+                        <p className="font-medium">{c.plan_name ?? c.plan_code}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {c.mode === "payment" ? "Compra única" : c.billing_period === "anual" ? "Assinatura anual" : "Assinatura mensal"}
+                          {c.cancel_at_period_end && c.status === "active" ? " · encerra no fim do período" : ""}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <Badge variant={c.status === "active" || c.status === "paid" ? "default" : "secondary"}
+                          className={c.status === "active" || c.status === "paid" ? "bg-green-600" : ""}>
+                          {contractStatusLabels[c.status] ?? c.status}
+                        </Badge>
+                        {c.access_until && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {c.mode === "payment" ? "Acesso até " : "Válido até "}{formatDateTime(c.access_until)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted-foreground pt-1">
+                    Cancelamento, troca de cartão e faturas são feitos no portal de pagamento da Stripe.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
 
             <div className="flex justify-end">
               <Button onClick={handleSave} disabled={saving}>

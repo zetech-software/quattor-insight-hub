@@ -71,6 +71,13 @@
       "when": 1792431293213,
       "tag": "0009_verify_password_change",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792444800000,
+      "tag": "0010_consolidation_access_assistant_and_content",
+      "breakpoints": true
     }
   ]
 }

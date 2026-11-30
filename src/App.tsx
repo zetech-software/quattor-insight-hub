@@ -22,6 +22,9 @@ import AdminDashboard from "./pages/AdminDashboard";
 import AdminClientes from "./pages/AdminClientes";
 import AdminRelatorios from "./pages/AdminRelatorios";
 import AdminRegina from "./pages/AdminRegina";
+import AdminCatalogo from "./pages/AdminCatalogo";
+import Cursos from "./pages/Cursos";
+import Noticias from "./pages/Noticias";
 import Regina from "./pages/Regina";
 import NotFound from "./pages/NotFound";
 const DevPerfis = lazy(() => import("./pages/DevPerfis"));
@@ -49,13 +52,18 @@ const App = () => (
                 <Route path="/" element={<ProtectedRoute requiresBillingAccess><Index /></ProtectedRoute>} />
 
                 <Route path="/historico" element={<ProtectedRoute requiresBillingAccess><Historico /></ProtectedRoute>} />
-                <Route path="/regina" element={<ProtectedRoute requiresBillingAccess blockedRoles={["admin"]}><Regina /></ProtectedRoute>} />
+                <Route path="/regina" element={<ProtectedRoute blockedRoles={["admin"]}><Regina /></ProtectedRoute>} />
                 <Route path="/perfil" element={<ProtectedRoute><Perfil /></ProtectedRoute>} />
+                <Route path="/cursos" element={<ProtectedRoute><Cursos /></ProtectedRoute>} />
+                <Route path="/cursos/:code" element={<ProtectedRoute><Cursos /></ProtectedRoute>} />
+                <Route path="/news" element={<ProtectedRoute><Noticias /></ProtectedRoute>} />
+                <Route path="/news/:id" element={<ProtectedRoute><Noticias /></ProtectedRoute>} />
                 <Route path="/pet" element={<Navigate to="/regina" replace />} />
                 <Route path="/admin" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminDashboard /></ProtectedRoute>} />
                 <Route path="/admin/clientes" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminClientes /></ProtectedRoute>} />
                 <Route path="/admin/relatorios" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRelatorios /></ProtectedRoute>} />
                 <Route path="/admin/regina" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRegina /></ProtectedRoute>} />
+                <Route path="/admin/catalogo" element={<ProtectedRoute requiredRole={["admin"]}><AdminCatalogo /></ProtectedRoute>} />
 
                 {isDev && (
                   <Route

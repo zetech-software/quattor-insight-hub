@@ -49,13 +49,33 @@ Deno.serve(async (req) => {
     if (!profile?.is_active) return json({ error: "Conta indisponível." }, 403);
 
     const { data: plan, error } = await supabase.from("subscription_plans")
-      .select("code, stripe_price_id, stripe_product_id, checkout_mode, billing_period, amount_cents, currency")
+      .select("code, stripe_price_id, stripe_product_id, checkout_mode, billing_period, amount_cents, currency, product")
       .eq("environment", catalogEnvironment(environment)).eq("code", body.planCode)
       .eq("is_active", true).maybeSingle();
     if (error) throw error;
     if (!plan?.stripe_price_id || !plan.stripe_product_id
       || !Number.isSafeInteger(plan.amount_cents) || plan.amount_cents <= 0) {
       return json({ error: "Plano indisponível." }, 404);
+    }
+
+    // Previne cobrança duplicada: o cliente já tem uma assinatura ativa do mesmo
+    // produto que não está marcada para encerrar no fim do período.
+    if (plan.checkout_mode !== "payment") {
+      const { data: active, error: activeError } = await supabase.from("stripe_contracts")
+        .select("plan_code, status, cancel_at_period_end, access_until")
+        .eq("environment", catalogEnvironment(environment)).eq("user_id", user.id)
+        .eq("mode", "subscription").in("status", ["active", "trialing", "past_due", "awaiting_payment"]);
+      if (activeError) throw activeError;
+      const { data: sameProduct, error: productError } = await supabase.from("subscription_plans")
+        .select("code").eq("environment", catalogEnvironment(environment)).eq("product", plan.product);
+      if (productError) throw productError;
+      const codes = new Set((sameProduct ?? []).map((p: { code: string }) => p.code));
+      const duplicate = (active ?? []).find((c: { plan_code: string; cancel_at_period_end: boolean; access_until: string | null }) =>
+        codes.has(c.plan_code) && !c.cancel_at_period_end &&
+        (c.access_until === null || new Date(c.access_until).getTime() > Date.now()));
+      if (duplicate) {
+        return json({ error: "Você já tem uma assinatura ativa deste produto. Gerencie a atual na sua conta.", reason: "already_subscribed" }, 409);
+      }
     }
 
     const stripe = createStripeClient(environment);

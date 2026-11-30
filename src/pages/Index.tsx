@@ -163,32 +163,19 @@ const Index = () => {
     }
 
     setSaving(true);
+    // Envia só as entradas; os resultados são recalculados no servidor.
     const { error } = await saveDieselCalculation(requestId, {
       data: inputs.data,
-      numero_nf: inputs.numeroNF || null,
-      placa_ct: inputs.placaCT || null,
-      municipio_base: rawInputs.municipioBase || null,
-      volume_nf: inputs.volumeNF,
-      peso_liquido: inputs.pesoLiquido,
-      massa_especifica_20_nf: inputs.massaEspecifica20NF,
-      temperatura_amostra: inputs.temperaturaAmostra,
-      densidade_amostra: inputs.densidadeAmostra,
-      temperatura_ct: inputs.temperaturaCT,
-      situacao_seta: inputs.situacaoSeta,
-      dnf20: results.dnf20,
-      fcnf: results.fcnf,
-      temperatura_estimada: results.temperaturaEstimada,
-      dac20: results.dac20,
-      qualidade_diff: results.qualidadeDiff,
-      vct_min: results.vctMin,
-      vct: results.vct,
-      vct_max: results.vctMax,
-      fcct: results.fcct,
-      v20: results.v20,
-      volume_recebido: results.volumeRecebido,
-      volume_atestado: results.volumeAtestado,
-      diferenca_volume: results.diferencaVolume,
-      situacao: results.situacao,
+      numeroNF: inputs.numeroNF,
+      placaCT: inputs.placaCT,
+      municipioBase: rawInputs.municipioBase,
+      volumeNF: inputs.volumeNF,
+      pesoLiquido: inputs.pesoLiquido,
+      massaEspecifica20NF: inputs.massaEspecifica20NF,
+      temperaturaAmostra: inputs.temperaturaAmostra,
+      densidadeAmostra: inputs.densidadeAmostra,
+      temperaturaCT: inputs.temperaturaCT,
+      situacaoSeta: inputs.situacaoSeta,
     });
     setSaving(false);
 

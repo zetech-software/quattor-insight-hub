@@ -1,4 +1,4 @@
-import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle } from "lucide-react";
+import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle, GraduationCap, Newspaper, Tags } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "react-router-dom";
@@ -22,6 +22,8 @@ import { useTheme } from "@/hooks/useTheme";
 const clientItems = [
   { title: "Calculadora", url: "/", icon: Calculator },
   { title: "Histórico", url: "/historico", icon: History },
+  { title: "Minicursos", url: "/cursos", icon: GraduationCap },
+  { title: "Biblioteca News", url: "/news", icon: Newspaper },
   { title: "Regina (Assistente)", url: "/regina", icon: Bot },
   { title: "Perfil", url: "/perfil", icon: UserCircle },
 ];
@@ -34,6 +36,7 @@ const adminItems = [
   { title: "Clientes", url: "/admin/clientes", icon: Users },
   { title: "Relatórios", url: "/admin/relatorios", icon: FileBarChart },
   { title: "Regina (uso)", url: "/admin/regina", icon: MessageCircle },
+  { title: "Catálogo", url: "/admin/catalogo", icon: Tags, adminOnly: true },
 ];
 
 interface AppSidebarProps {
@@ -106,7 +109,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
             <SidebarGroupLabel>{collapsed ? "" : "Administração"}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {adminItems.map((item) => (
+                {adminItems.filter((item) => !item.adminOnly || role === "admin").map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild>
                       <NavLink

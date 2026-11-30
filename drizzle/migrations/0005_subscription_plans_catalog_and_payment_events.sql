@@ -1,5 +1,5 @@
 -- Catálogo de planos (nasce vazio: nenhum preço definido)
-CREATE TABLE public.subscription_plans (
+CREATE TABLE IF NOT EXISTS public.subscription_plans (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   code text NOT NULL UNIQUE,
   name text NOT NULL,
@@ -24,20 +24,23 @@ GRANT ALL ON public.subscription_plans TO service_role;
 
 ALTER TABLE public.subscription_plans ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS subscription_plans_select ON public.subscription_plans;
 CREATE POLICY subscription_plans_select ON public.subscription_plans
   FOR SELECT TO authenticated USING (true);
 
+DROP POLICY IF EXISTS subscription_plans_admin_all ON public.subscription_plans;
 CREATE POLICY subscription_plans_admin_all ON public.subscription_plans
   FOR ALL TO authenticated
   USING (public.has_role(auth.uid(), 'admin'::app_role))
   WITH CHECK (public.has_role(auth.uid(), 'admin'::app_role));
 
+DROP TRIGGER IF EXISTS update_subscription_plans_updated_at ON public.subscription_plans;
 CREATE TRIGGER update_subscription_plans_updated_at
   BEFORE UPDATE ON public.subscription_plans
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 -- Registro de eventos de pagamento (somente servidor)
-CREATE TABLE public.payment_events (
+CREATE TABLE IF NOT EXISTS public.payment_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id text NOT NULL UNIQUE,
   event_type text NOT NULL,

@@ -21,6 +21,8 @@ export interface ClientDetailTarget {
   is_active: boolean;
   created_at: string;
   plan_name: string | null;
+  plan_code?: string | null;
+  plan_locked?: boolean;
   sub_status: string | null;
   calc_count: number;
 }
@@ -34,7 +36,9 @@ interface Props {
   /** Somente o Dono edita os dados cadastrais do cliente. */
   canEditClient?: boolean;
   onToggleActive: (userId: string, currentActive: boolean) => void;
-  onUpdatePlan: (userId: string, planName: string) => void;
+  /** Plano manual pelo código do catálogo; `null` remove o plano manual. */
+  onUpdatePlan: (userId: string, planCode: string | null) => void;
+  catalog?: { code: string; name: string }[];
   onClientSaved?: () => void;
 }
 
@@ -88,6 +92,7 @@ export function ClientDetailSheet({
   canEditClient = false,
   onToggleActive,
   onUpdatePlan,
+  catalog = [],
   onClientSaved,
 }: Props) {
   const [loading, setLoading] = useState(false);
@@ -392,14 +397,25 @@ export function ClientDetailSheet({
                   </Button>
                 )}
                 {canManagePlans && (
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, "Básico")}>
-                      Plano Básico
-                    </Button>
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, "Premium")}>
-                      Plano Premium
-                    </Button>
-                  </div>
+                  client.plan_locked ? (
+                    <p className="text-xs text-muted-foreground">Assinatura gerenciada pela Stripe: altere no portal de pagamento.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">Plano manual (sem cobrança)</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {catalog.map((plan) => (
+                          <Button key={plan.code} variant="outline" size="sm" className="justify-start text-left h-auto min-h-8" onClick={() => onUpdatePlan(client.user_id, plan.code)}>
+                            <span className="truncate">{plan.name}</span>
+                          </Button>
+                        ))}
+                      </div>
+                      {client.plan_code && (
+                        <Button variant="ghost" size="sm" className="w-full" onClick={() => onUpdatePlan(client.user_id, null)}>
+                          Remover plano manual
+                        </Button>
+                      )}
+                    </div>
+                  )
                 )}
               </div>
             </>

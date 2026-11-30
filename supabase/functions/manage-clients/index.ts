@@ -170,6 +170,23 @@ Deno.serve(async (req) => {
       return json({ success: true });
     }
 
+    // === PLANO MANUAL (somente admin) ===
+    // Registra, troca ou retira o plano manual (legado, sem Stripe) de um cliente.
+    // Não altera contratos gerenciados pela Stripe.
+    if (action === "set-legacy-plan") {
+      if (!isAdmin) {
+        return json({ error: "Esta ação é permitida somente ao administrador." }, 403);
+      }
+      const { userId, planCode } = body;
+      if (!userId) return json({ error: "userId é obrigatório" }, 400);
+      if (planCode !== null && typeof planCode !== "string") return json({ error: "Plano inválido." }, 400);
+      const { error } = await callerClient.rpc("set_legacy_plan", { _user_id: userId, _plan_code: planCode ?? null });
+      if (error) {
+        return json({ error: "Não foi possível definir o plano. Confira se o plano existe no catálogo e se a conta é de cliente." }, 400);
+      }
+      return json({ success: true });
+    }
+
     // === DETALHES DO CLIENTE (leitura para admin/gestão/suporte) ===
     if (action === "client-details") {
       const { userId } = body;

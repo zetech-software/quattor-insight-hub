@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Users, UserPlus, Search, Mail, MoreHorizontal, Loader2, Power, PowerOff, Eye } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { readTable } from "@/lib/dataAccess";
+import { catalogEnvironment } from "@/lib/subscriptionPlans";
 import { ClientDetailSheet, type ClientDetailTarget } from "@/components/admin/ClientDetailSheet";
+
+type CatalogPlan = { code: string; name: string; sort_order: number };
 
 type ClientRow = ClientDetailTarget;
 
@@ -32,6 +36,7 @@ const AdminClientes = () => {
   const [inviting, setInviting] = useState(false);
   const [detailClient, setDetailClient] = useState<ClientRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogPlan[]>([]);
 
   const openDetail = (client: ClientRow) => {
     setDetailClient(client);
@@ -41,31 +46,30 @@ const AdminClientes = () => {
   const loadClients = useCallback(async () => {
     setLoading(true);
 
-    // Get all client profiles
-    const { data: profiles, error: pError } = await supabase
-      .from("profiles")
-      .select("user_id, full_name, company_name, cnpj, municipio, uf, phone, is_active, created_at");
-
-    if (pError) {
-      toast({ title: "Erro ao carregar clientes", description: pError.message, variant: "destructive" });
+    // Consultas paginadas: o limite de linhas por consulta não corta a lista.
+    let profiles: Awaited<ReturnType<typeof readTable<"profiles">>> = [];
+    let subs: Awaited<ReturnType<typeof readTable<"subscriptions">>> = [];
+    let calcs: Awaited<ReturnType<typeof readTable<"calculations">>> = [];
+    let roles: Awaited<ReturnType<typeof readTable<"user_roles">>> = [];
+    let planRows: Awaited<ReturnType<typeof readTable<"subscription_plans">>> = [];
+    try {
+      [profiles, subs, calcs, roles, planRows] = await Promise.all([
+        readTable("profiles"),
+        readTable("subscriptions"),
+        readTable("calculations"),
+        readTable("user_roles"),
+        readTable("subscription_plans"),
+      ]);
+    } catch (e) {
+      toast({ title: "Erro ao carregar clientes", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
       setLoading(false);
       return;
     }
 
-    // Get subscriptions
-    const { data: subs } = await supabase
-      .from("subscriptions")
-      .select("user_id, plan_name, status");
-
-    // Get calculation counts
-    const { data: calcs } = await supabase
-      .from("calculations")
-      .select("user_id");
-
-    // Get roles to filter out staff accounts (admin/gestão/suporte)
-    const { data: roles } = await supabase
-      .from("user_roles")
-      .select("user_id, role");
+    const catalogRows = planRows
+      .filter((p) => p.product === "diesel" && p.is_active && (p.environment ?? "production") === catalogEnvironment())
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    setCatalog(catalogRows);
 
     const adminIds = new Set(
       (roles || [])
@@ -80,6 +84,10 @@ const AdminClientes = () => {
     (calcs || []).forEach(c => {
       calcCounts.set(c.user_id, (calcCounts.get(c.user_id) || 0) + 1);
     });
+
+    const stripeContractUserIds = new Set(
+      (subs || []).filter((s) => !!s.stripe_subscription_id).map((s) => s.user_id),
+    );
 
     const clientRows: ClientRow[] = (profiles || [])
       .filter(p => !adminIds.has(p.user_id))
@@ -96,7 +104,9 @@ const AdminClientes = () => {
           is_active: p.is_active,
           created_at: p.created_at,
           plan_name: sub?.plan_name ?? null,
+          plan_code: sub?.plan_code ?? null,
           sub_status: sub?.status ?? null,
+          plan_locked: !!sub?.stripe_subscription_id,
           calc_count: calcCounts.get(p.user_id) || 0,
         };
       });
@@ -154,15 +164,16 @@ const AdminClientes = () => {
     }
   };
 
-  const handleUpdatePlan = async (userId: string, planName: string) => {
+  // Plano manual (legado, sem Stripe): registra, troca ou retira pelo código do catálogo.
+  const handleUpdatePlan = async (userId: string, planCode: string | null) => {
     const { data, error } = await supabase.functions.invoke("manage-clients", {
-      body: { action: "update-subscription", userId, planName },
+      body: { action: "set-legacy-plan", userId, planCode },
     });
 
     if (error || data?.error) {
       toast({ title: "Erro", description: data?.error || error?.message, variant: "destructive" });
     } else {
-      toast({ title: "Plano atualizado" });
+      toast({ title: planCode ? "Plano definido" : "Plano manual removido" });
       loadClients();
     }
   };
@@ -332,14 +343,19 @@ const AdminClientes = () => {
                                 )}
                               </DropdownMenuItem>
                             )}
-                            {canManagePlans && (
+                            {canManagePlans && !client.plan_locked && (
                               <>
-                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, "Básico")}>
-                                  Plano Básico
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, "Premium")}>
-                                  Plano Premium
-                                </DropdownMenuItem>
+                                <DropdownMenuLabel className="text-xs text-muted-foreground">Plano manual</DropdownMenuLabel>
+                                {catalog.map((plan) => (
+                                  <DropdownMenuItem key={plan.code} onClick={() => handleUpdatePlan(client.user_id, plan.code)}>
+                                    {plan.name}
+                                  </DropdownMenuItem>
+                                ))}
+                                {client.plan_code && (
+                                  <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, null)}>
+                                    Remover plano manual
+                                  </DropdownMenuItem>
+                                )}
                               </>
                             )}
                           </DropdownMenuContent>
@@ -363,6 +379,7 @@ const AdminClientes = () => {
           canEditClient={role === "admin"}
           onToggleActive={handleToggleActive}
           onUpdatePlan={handleUpdatePlan}
+          catalog={catalog}
           onClientSaved={loadClients}
         />
       </div>

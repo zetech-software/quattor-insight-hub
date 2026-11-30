@@ -180,7 +180,7 @@ const Assinatura = () => {
                         ))}
                       </ul>
                       {billingReady && !session ? (
-                        <Button asChild className="w-full"><Link to="/login">Entrar para contratar</Link></Button>
+                        <Button asChild className="w-full"><Link to="/login">Entrar ou criar conta</Link></Button>
                       ) : (
                         <Button className="w-full" disabled={!billingReady || pending !== null}
                           onClick={() => void startCheckout(plan)}>

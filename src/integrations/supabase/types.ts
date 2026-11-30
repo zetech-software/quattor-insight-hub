@@ -234,6 +234,7 @@ export type Database = {
         Row: {
           amount_cents: number | null
           billing_period: string
+          checkout_mode: string
           code: string
           created_at: string
           currency: string
@@ -243,15 +244,19 @@ export type Database = {
           id: string
           is_active: boolean
           is_recommended: boolean
+          monthly_calculation_limit: number | null
           name: string
+          product: string
           sort_order: number
           stripe_price_id: string | null
           stripe_product_id: string | null
+          unlimited_calculations: boolean
           updated_at: string
         }
         Insert: {
           amount_cents?: number | null
           billing_period?: string
+          checkout_mode?: string
           code: string
           created_at?: string
           currency?: string
@@ -261,15 +266,19 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_recommended?: boolean
+          monthly_calculation_limit?: number | null
           name: string
+          product?: string
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          unlimited_calculations?: boolean
           updated_at?: string
         }
         Update: {
           amount_cents?: number | null
           billing_period?: string
+          checkout_mode?: string
           code?: string
           created_at?: string
           currency?: string
@@ -279,10 +288,13 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_recommended?: boolean
+          monthly_calculation_limit?: number | null
           name?: string
+          product?: string
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          unlimited_calculations?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -549,6 +561,121 @@ export type Database = {
         }
         Relationships: []
       }
+      // Tabelas adicionadas pela migração de consolidação e pelas migrações do PR #4.
+      course_modules: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          duration_minutes: number
+          is_published: boolean
+          sort_order: number
+          title: string
+          updated_at: string
+          video_url: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          duration_minutes?: number
+          is_published?: boolean
+          sort_order?: number
+          title: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          duration_minutes?: number
+          is_published?: boolean
+          sort_order?: number
+          title?: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Relationships: []
+      }
+      news_posts: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          is_published: boolean
+          published_at: string | null
+          summary: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          published_at?: string | null
+          summary?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          published_at?: string | null
+          summary?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stripe_contracts: {
+        Row: {
+          access_until: string | null
+          cancel_at_period_end: boolean
+          customer_id: string | null
+          environment: string
+          mode: string
+          object_id: string
+          plan_code: string
+          price_id: string
+          product_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_until?: string | null
+          cancel_at_period_end?: boolean
+          customer_id?: string | null
+          environment: string
+          mode: string
+          object_id: string
+          plan_code: string
+          price_id: string
+          product_id: string
+          status: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_until?: string | null
+          cancel_at_period_end?: boolean
+          customer_id?: string | null
+          environment?: string
+          mode?: string
+          object_id?: string
+          plan_code?: string
+          price_id?: string
+          product_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -565,6 +692,12 @@ export type Database = {
         Returns: boolean
       }
       has_staff_read_access: { Args: { _user_id: string }; Returns: boolean }
+      has_product_access: { Args: { p_code?: string; p_product: string }; Returns: boolean }
+      is_account_ready: { Args: Record<string, never>; Returns: boolean }
+      get_diesel_usage: { Args: Record<string, never>; Returns: Json }
+      save_diesel_calculation: { Args: { p_calculation: Json; p_request_id: string }; Returns: Json }
+      set_legacy_plan: { Args: { _plan_code: string | null; _user_id: string }; Returns: undefined }
+      reserve_regina_interaction: { Args: { _question: string; _topic: string; _user_id: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "client" | "manager" | "support"
