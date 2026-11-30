@@ -186,7 +186,7 @@ describe('consolidação: cadastro público, acesso por produto e plano manual',
 
   it('conta nova nasce como cliente, sem assinatura e sem direito pago', async () => {
     await db.query("INSERT INTO auth.users(id, email, raw_user_meta_data) VALUES ($1,'novo@example.invalid',$2)", [id(20), JSON.stringify({ full_name: 'Novo' })]);
-    expect((await db.query("SELECT role FROM public.user_roles WHERE user_id=$1", [id(20)])).rows.map(r => r.role)).toEqual(['client']);
+    expect((await db.query<{ role: string }>("SELECT role FROM public.user_roles WHERE user_id=$1", [id(20)])).rows.map(r => r.role)).toEqual(['client']);
     expect((await db.query('SELECT 1 FROM public.subscriptions WHERE user_id=$1', [id(20)])).rows).toHaveLength(0);
     expect(await access(id(20), 'diesel')).toBe(false);
     expect(await access(id(20), 'news')).toBe(false);
@@ -250,6 +250,6 @@ describe('consolidação: cadastro público, acesso por produto e plano manual',
     const pending = (await db.query<{ id: string }>("INSERT INTO public.regina_interactions(user_id,question) VALUES ($1,'pendente') RETURNING id", [A])).rows[0].id;
     const reserved = (await db.query<{ reserve: string }>('SELECT public.reserve_regina_interaction($1,$2,$3) AS reserve', [A, 'pendente', 'formulas'])).rows[0].reserve;
     expect(reserved).toBe(pending);
-    expect((await db.query('SELECT count(*)::int AS n FROM public.regina_interactions WHERE user_id=$1', [A])).rows[0].n).toBe(1);
+    expect((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM public.regina_interactions WHERE user_id=$1', [A])).rows[0].n).toBe(1);
   });
 });
