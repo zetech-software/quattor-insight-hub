@@ -29,6 +29,11 @@ precisa ser alterada para homologar.
 | `PAYMENTS_RETURN_ORIGINS` | Origens HTTPS exatas, separadas por vírgula. Obrigatório no sandbox. Em produção, o padrão é `https://quattor-insight-hub.lovable.app` |
 | `BILLING_SANDBOX_PROJECT_REF` | Exclusivo do projeto de teste |
 | `BILLING_ENABLED` | Trava comercial de produção. Preservar a configuração até a aprovação |
+| `REGINA_REQUIRES_DIESEL` | Opcional. `true` exige assinatura Diesel para usar a Regina. Padrão `false` (decisão comercial pendente) |
+
+Portal do cliente: no Dashboard da Stripe, habilite o Customer Portal e defina o
+que o cliente pode fazer (cancelar, trocar cartão, ver faturas). A função
+`create-portal-session` só abre o portal; a configuração é da Stripe.
 
 Cadastre um único destino de eventos do tipo snapshot em cada conta/ambiente,
 com versão da API `2026-03-25.dahlia`. Reutilize o destino se ele já existir.
@@ -45,15 +50,19 @@ Eventos esperados:
   `customer.subscription.deleted`, `customer.subscription.paused`,
   `customer.subscription.resumed`
 - `invoice.paid`, `invoice.payment_failed`
+- `charge.refunded` — estorno total de compra avulsa revoga o módulo do minicurso;
+  estorno parcial não altera o acesso; estorno de assinatura só é registrado
+  (regra comercial pendente)
 
 ## Roteiro de homologação
 
-1. Confira o histórico de migrações e faça backup. Aplique a migração nova
-   com Supabase. Ela também aceita bases nas quais Drizzle 0005/0006 já foram
-   aplicadas. Em uma base limpa, use a cadeia Supabase para o schema de
-   pagamentos. Não reaplique Drizzle 0005/0006 sobre o schema já criado.
-2. Publique `create-checkout`, `payments-webhook`, `public-plans`,
-   `provision-client`, `pet-chat` e a interface da mesma revisão no ambiente
+1. Confira o histórico de migrações e faça backup. A partir da branch
+   `consolidation/release`, a ordem é: `supabase/migrations` e depois
+   `drizzle/migrations`, por nome (detalhes em `docs/CONSOLIDACAO.md`). A Drizzle
+   0005 passou a ser idempotente e pode ser reaplicada sem efeito.
+2. Publique `create-checkout`, `payments-webhook`, `create-portal-session`,
+   `public-plans`, `provision-client`, `pet-chat`, `save-calculation`,
+   `course-media`, `manage-clients` e a interface da mesma revisão no ambiente
    isolado. A migração deve preceder as funções e a interface.
 3. Use uma conta de cliente existente, com e-mail confirmado e perfil ativo.
    Confira os vínculos do catálogo de teste por código e ambiente, o tipo

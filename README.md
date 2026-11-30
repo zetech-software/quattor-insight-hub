@@ -16,11 +16,26 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Prefer working locally? You need Node.js 22 and npm.
 
 ```sh
 git clone <this-repository-url>
 cd <repository-name>
-npm i
+npm ci
 npm run dev
 ```
+
+| Comando | O que faz |
+|---|---|
+| `npm test` | Testes unitários e de banco (PostgreSQL em memória com a cadeia de migrations) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript |
+| `npm run build` | Build de produção |
+
+## Documentação técnica
+
+- `docs/CONSOLIDACAO.md` — composição da branch de consolidação, migrations, funções, variáveis e decisões comerciais pendentes
+- `docs/COBRANCA-TRAVAS.md` — travas de cobrança, webhooks e roteiro de homologação
+- `docs/CONTROLE-INSERCOES-DIESEL.md` — regras da franquia mensal
+- `docs/SECURITY-HARDENING.md` — correções de segurança
+- `.env.example` — variáveis públicas e lista das variáveis de servidor
