@@ -91,8 +91,27 @@ export function catalogEnvironment(env: StripeEnv): "test" | "production" {
   return env === "live" ? "production" : "test";
 }
 
+const LOCAL_SUPABASE_HOSTS = new Set(["kong", "127.0.0.1", "localhost", "host.docker.internal"]);
+
+/**
+ * Homologação na pilha Supabase local (supabase start). Exige opt-in explícito,
+ * SUPABASE_URL local (nunca *.supabase.co) e chave Stripe de teste, então não
+ * existe caminho para cobrança real.
+ */
+export function isLocalSandbox(): boolean {
+  if (Deno.env.get("BILLING_LOCAL_SANDBOX") !== "true") return false;
+  try {
+    const url = new URL(Deno.env.get("SUPABASE_URL") ?? "");
+    const key = Deno.env.get("STRIPE_SANDBOX_API_KEY") ?? "";
+    return url.protocol === "http:" && LOCAL_SUPABASE_HOSTS.has(url.hostname) && /^(sk|rk)_test_/.test(key);
+  } catch {
+    return false;
+  }
+}
+
 /** Homologação isolada do Lovable, nunca no projeto de produção. */
 export function isSandboxBillingEnabled(): boolean {
+  if (isLocalSandbox()) return true;
   const projectRef = Deno.env.get("BILLING_SANDBOX_PROJECT_REF");
   return !!projectRef && /^[a-z0-9]{20}$/.test(projectRef)
     && projectRef !== "rqaiodukllvnrxojhbwq"
@@ -116,7 +135,9 @@ export function allowedCheckoutReturnUrl(value: unknown): URL | null {
     if (!origins.length && billingEnvironment() === "live") {
       origins.push("https://quattor-insight-hub.lovable.app");
     }
-    return url.protocol === "https:" && !url.username && !url.password
+    const localHttp = isLocalSandbox() && url.protocol === "http:"
+      && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+    return (url.protocol === "https:" || localHttp) && !url.username && !url.password
       && origins.includes(url.origin) ? url : null;
   } catch {
     return null;

@@ -1,5 +1,5 @@
 import { adminClient } from "../_shared/provisionClient.ts";
-import { billingEnvironment, canProcessBilling, createStripeClient } from "../_shared/stripe.ts";
+import { billingEnvironment, canProcessBilling, createStripeClient, isLocalSandbox } from "../_shared/stripe.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,7 +24,9 @@ Deno.serve(async (req) => {
     const returnUrl = typeof body.returnUrl === "string" ? body.returnUrl : "";
     let origin: URL;
     try { origin = new URL(returnUrl); } catch { return json({ error: "Endereço de retorno inválido." }, 400); }
-    if (origin.protocol !== "https:") return json({ error: "Endereço de retorno inválido." }, 400);
+    const localHttp = isLocalSandbox() && origin.protocol === "http:"
+      && (origin.hostname === "localhost" || origin.hostname === "127.0.0.1");
+    if (origin.protocol !== "https:" && !localHttp) return json({ error: "Endereço de retorno inválido." }, 400);
     const allowed = (Deno.env.get("PAYMENTS_RETURN_ORIGINS") ?? "").split(",").map((o) => o.trim()).filter(Boolean);
     if (!allowed.length && environment === "live") allowed.push("https://quattor-insight-hub.lovable.app");
     if (!allowed.includes(origin.origin)) return json({ error: "Endereço de retorno inválido." }, 400);
@@ -43,7 +45,7 @@ Deno.serve(async (req) => {
     if (!customerId) return json({ error: "Não há assinatura gerenciada pela Stripe nesta conta." }, 404);
 
     const stripe = createStripeClient(environment);
-    const session = await stripe.billing.portal.sessions.create({
+    const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: `${origin.origin}${origin.pathname}`,
     });
