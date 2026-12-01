@@ -7,7 +7,7 @@
 -- futuro. Contas novas (cadastro público) continuam sem linha de assinatura e,
 -- portanto, sem acesso pago.
 --
--- Aplicar depois de 20261110180000_diesel_quota_and_product_rights.sql.
+-- Aplicar depois de 0011_diesel_quota_and_product_rights.sql.
 
 CREATE OR REPLACE FUNCTION public.has_product_access(p_product text, p_code text DEFAULT NULL)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$

@@ -76,7 +76,28 @@
       "idx": 10,
       "version": "7",
       "when": 1792444800000,
-      "tag": "0010_consolidation_access_assistant_and_content",
+      "tag": "0010_stripe_contracts_and_webhook_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792444801000,
+      "tag": "0011_diesel_quota_and_product_rights",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792444802000,
+      "tag": "0012_preserve_legacy_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792444803000,
+      "tag": "0013_consolidation_access_assistant_and_content",
       "breakpoints": true
     }
   ]

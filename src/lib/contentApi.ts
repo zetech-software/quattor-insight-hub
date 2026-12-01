@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-// Tipos locais das tabelas criadas em 20261130120000_consolidation_access_assistant_and_content.sql.
+// Tipos locais das tabelas criadas em drizzle 0013_consolidation_access_assistant_and_content.sql.
 // Devem ser substituídos pelos tipos gerados quando o ambiente de homologação for criado.
 
 export type CourseModule = {

@@ -1,6 +1,6 @@
 # Controle mensal de inserções — Calculadora Diesel
 
-Migração: `supabase/migrations/20261110180000_diesel_quota_and_product_rights.sql`
+Migração: `drizzle/migrations/0011_diesel_quota_and_product_rights.sql`
 (não aplicada em produção; depende de aprovação).
 
 ## Regras implementadas

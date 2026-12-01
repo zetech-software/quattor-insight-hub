@@ -24,8 +24,8 @@ Arquivos novos ou alterados nesta branch:
 
 | Arquivo | Efeito |
 |---|---|
-| `supabase/migrations/20261130120000_preserve_legacy_access.sql` | Contrato legado em `active`/`trial`, sem vencimento ou com vencimento futuro, continua dando acesso à Calculadora |
-| `drizzle/migrations/0010_consolidation_access_assistant_and_content.sql` | Papel `client` na criação da conta; cota e telemetria da Regina; tabelas `course_modules` e `news_posts`; `set_legacy_plan` |
+| `drizzle/migrations/0012_preserve_legacy_access.sql` | Contrato legado em `active`/`trial`, sem vencimento ou com vencimento futuro, continua dando acesso à Calculadora |
+| `drizzle/migrations/0013_consolidation_access_assistant_and_content.sql` | Papel `client` na criação da conta; cota e telemetria da Regina; tabelas `course_modules` e `news_posts`; `set_legacy_plan` |
 | `drizzle/migrations/0005_...sql` (ajuste) | Passou a ser idempotente (tabela já criada pela trilha Supabase). Em banco já aplicado o efeito é nulo |
 
 **Ordem de publicação:** migrações → funções → frontend, na mesma janela. Depois

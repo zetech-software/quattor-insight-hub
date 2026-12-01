@@ -1,8 +1,7 @@
 -- Consolidação (branch consolidation/release).
--- Trilha Drizzle, depois de 0007..0009 (segurança do PR #2), e depois das migrations
--- Supabase 20261110140546 (contratos Stripe) e 20261110180000 (franquia e direitos
--- por produto). Depende de regina_interactions (Drizzle 0003) e de has_product_access
--- (Supabase 20261110180000), por isso fica depois de ambas as trilhas.
+-- Trilha Drizzle (a que a Lovable aplica), depois de 0007..0009 (segurança do PR #2),
+-- 0010 (contratos Stripe), 0011 (franquia e direitos por produto) e 0012 (acesso legado).
+-- Depende de regina_interactions (0003) e de has_product_access (0011).
 --
 -- 1) Cadastro público: toda conta nova recebe o papel 'client'. Nenhuma conta nova
 --    recebe assinatura, contrato ou direito pago — isso continua vindo só da Stripe

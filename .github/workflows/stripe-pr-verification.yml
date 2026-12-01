@@ -64,6 +64,12 @@ jobs:
         run: supabase start -x mailpit
       - name: Apply migrations to local database only
         run: supabase db reset --local --no-seed
+      # A Lovable aplica a cadeia Drizzle; ela vem depois da cadeia Supabase, na ordem do journal.
+      - name: Apply Drizzle migrations (Lovable chain) to local database only
+        run: |
+          for migration in drizzle/migrations/*.sql; do
+            psql "$PGURI" -X -v ON_ERROR_STOP=1 --single-transaction -f "$migration"
+          done
       - name: Stripe contract and access regressions
         run: psql "$PGURI" -X -v ON_ERROR_STOP=1 -f supabase/tests/stripe_contracts.sql
       - name: Diesel quotas, product access and expiry

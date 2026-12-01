@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { DieselUsage } from "@/lib/dieselQuota";
 
-// Funções do banco criadas em 20261110180000_diesel_quota_and_product_rights.sql.
+// Funções do banco criadas em drizzle 0011_diesel_quota_and_product_rights.sql.
 // Tipadas aqui até a regeneração dos tipos no ambiente de homologação.
 type Rpc = (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 const rpc = supabase.rpc.bind(supabase) as unknown as Rpc;
