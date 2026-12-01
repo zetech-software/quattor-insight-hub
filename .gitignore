@@ -9,8 +9,19 @@ lerna-debug.log*
 
 node_modules
 dist
-dist-ssr
+dist-ss
 *.local
+
+# Credenciais: nunca versionar. .env e .env.development estão no repositório só com
+# chaves públicas do Supabase; qualquer segredo vai para os secrets do servidor.
+.env.*
+!.env.example
+!.env.development
+*.pem
+*.key
+*.p12
+*.keystore
+.lovable/**/*.local.md
 
 # Editor directories and files
 .vscode/*

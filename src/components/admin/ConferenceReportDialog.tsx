@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Download, FileText, FileBarChart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { readTable } from "@/lib/dataAccess";
 import { toast } from "@/hooks/use-toast";
 import {
   fetchConferenceCalculations,
@@ -43,7 +44,7 @@ export function ConferenceReportDialog({ open, onOpenChange }: Props) {
   useEffect(() => {
     if (!open) return;
     (async () => {
-      const { data: profiles } = await supabase.from("profiles").select("user_id, company_name, full_name");
+      const profiles = await readTable("profiles");
       const { data: roles } = await supabase.from("user_roles").select("user_id, role");
       const adminIds = new Set((roles ?? []).filter((r) => r.role === "admin").map((r) => r.user_id));
       const list = (profiles ?? [])

@@ -20,6 +20,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { History, Search, Download, Eye, Loader2, Trash2, FileText, Sheet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { readTable } from "@/lib/dataAccess";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { generateSingleCalculationPDF } from "@/lib/pdfReports";
@@ -47,16 +48,10 @@ const Historico = () => {
 
   const loadCalculations = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("calculations")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      toast({ title: "Erro ao carregar histórico", description: error.message, variant: "destructive" });
-    } else {
-      setCalculations(data || []);
-    }
+    // Paginado: o histórico completo não é cortado pelo limite de linhas por consulta.
+    const rows = await readTable("calculations");
+    rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+    setCalculations(rows);
     setLoading(false);
   };
 

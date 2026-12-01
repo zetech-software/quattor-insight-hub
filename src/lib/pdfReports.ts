@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { supabase } from "@/integrations/supabase/client";
+import { readTable } from "@/lib/dataAccess";
 import type { Tables } from "@/integrations/supabase/types";
 import { LEGAL_DISCLAIMER, LEGAL_DISCLAIMER_TITLE } from "@/lib/legalDisclaimer";
 import { formatDateTime, formatLocalDate, type ExportableCalculation } from "@/lib/calculationExport";
@@ -97,9 +97,10 @@ function addDisclaimer(doc: jsPDF, startY: number) {
 
 // ============ Relatório de Clientes ============
 export async function generateClientReport() {
-  const { data: profiles } = await supabase.from("profiles").select("*");
-  const { data: roles } = await supabase.from("user_roles").select("*");
-  const { data: subs } = await supabase.from("subscriptions").select("*");
+  // Paginado: os relatórios cobrem todos os registros.
+  const profiles = await readTable("profiles");
+  const roles = await readTable("user_roles");
+  const subs = await readTable("subscriptions");
 
   const adminIds = new Set((roles ?? []).filter(r => r.role === "admin").map(r => r.user_id));
   const clients = (profiles ?? []).filter(p => !adminIds.has(p.user_id));
@@ -133,8 +134,9 @@ export async function generateClientReport() {
 
 // ============ Relatório de Cálculos ============
 export async function generateCalculationsReport() {
-  const { data: calcs } = await supabase.from("calculations").select("*").order("created_at", { ascending: false });
-  const { data: profiles } = await supabase.from("profiles").select("user_id, company_name, full_name");
+  const calcs = await readTable("calculations");
+  calcs.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  const profiles = await readTable("profiles");
 
   const profileMap = new Map((profiles ?? []).map(p => [p.user_id, p.company_name || p.full_name || "—"]));
 
@@ -166,8 +168,8 @@ export async function generateCalculationsReport() {
 
 // ============ Relatório de Assinaturas ============
 export async function generateSubscriptionsReport() {
-  const { data: subs } = await supabase.from("subscriptions").select("*");
-  const { data: profiles } = await supabase.from("profiles").select("user_id, company_name, full_name");
+  const subs = await readTable("subscriptions");
+  const profiles = await readTable("profiles");
 
   const profileMap = new Map((profiles ?? []).map(p => [p.user_id, p.company_name || p.full_name || "—"]));
 
@@ -389,14 +391,15 @@ export type ConferenceFilters = {
 };
 
 export async function fetchConferenceCalculations(filters: ConferenceFilters) {
-  let q = supabase.from("calculations").select("*").order("data", { ascending: false });
-  if (filters.startDate) q = q.gte("data", filters.startDate);
-  if (filters.endDate) q = q.lte("data", filters.endDate);
-  if (filters.userId) q = q.eq("user_id", filters.userId);
-  if (filters.placaCT && filters.placaCT.trim()) q = q.ilike("placa_ct", `%${filters.placaCT.trim()}%`);
-  const { data, error } = await q;
-  if (error) throw error;
-  let rows = data ?? [];
+  // Paginado; os filtros são aplicados sobre a lista completa.
+  const rowsAll = await readTable("calculations");
+  rowsAll.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  const placa = filters.placaCT?.trim().toLowerCase();
+  let rows = rowsAll.filter((r) =>
+    (!filters.startDate || r.data >= filters.startDate) &&
+    (!filters.endDate || r.data <= filters.endDate) &&
+    (!filters.userId || r.user_id === filters.userId) &&
+    (!placa || (r.placa_ct ?? "").toLowerCase().includes(placa)));
   if (filters.situacao && filters.situacao !== "todas") {
     rows = rows.filter((r) => {
       const d = r.diferenca_volume ?? 0;
@@ -419,7 +422,7 @@ export async function generateConferenceReport(
   clientName?: string,
 ) {
   const rows = await fetchConferenceCalculations(filters);
-  const { data: profiles } = await supabase.from("profiles").select("user_id, company_name, full_name");
+  const profiles = await readTable("profiles");
   const profileMap = new Map((profiles ?? []).map((p) => [p.user_id, p.company_name || p.full_name || "—"]));
 
   const doc = new jsPDF({ orientation: "landscape" });

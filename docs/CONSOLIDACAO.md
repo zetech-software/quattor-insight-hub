@@ -83,7 +83,7 @@ frontend antigo deixa de salvar até ser atualizado.
 - O portal do cliente precisa ser configurado no Dashboard da Stripe antes de funcionar.
 - Vídeo de minicurso por caminho relativo usa o bucket privado `course-videos`, que precisa ser criado.
 - Vite 8 e Tailwind 4 não foram aplicados: os plugins de preview da Lovable exigem Vite < 8 e a migração do Tailwind altera o visual.
-- Arquivos `.lovable/plan/*` do histórico contêm senhas de contas administrativas em texto. Retirá-los exige reescrever o histórico do repositório e trocar as senhas.
+- Arquivos `.env` versionados contêm apenas chaves públicas do Supabase. A varredura de credenciais (todas as branches e o histórico) não encontrou senha, token, chave de API nem chave privada no repositório; o `.gitignore` passa a bloquear novos arquivos `.env.*` e chaves.
 
 ## Como validar
 

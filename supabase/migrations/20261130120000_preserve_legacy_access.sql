@@ -35,7 +35,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
           SELECT 1 FROM public.subscriptions l
           WHERE l.user_id = auth.uid() AND l.stripe_subscription_id IS NULL
             AND l.status IN ('active','trial')
-            AND (l.expires_at IS NULL OR l.expires_at > now())))
+            AND l.starts_at <= now() AND (l.expires_at IS NULL OR l.expires_at > now())))
     ELSE false
   END;
 $$;
@@ -68,7 +68,7 @@ BEGIN
       ORDER BY (sp.environment = coalesce(l.environment, 'production')) DESC LIMIT 1
     ) p ON true
     WHERE l.user_id = p_user AND l.stripe_subscription_id IS NULL
-      AND l.status IN ('active','trial') AND (l.expires_at IS NULL OR l.expires_at > now())
+      AND l.status IN ('active','trial') AND l.starts_at <= now() AND (l.expires_at IS NULL OR l.expires_at > now())
       -- Contrato Diesel Stripe suspenso ou vencido não reativa o legado.
       AND NOT EXISTS (
         SELECT 1 FROM public.stripe_contracts c
@@ -93,7 +93,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     SELECT l.user_id, coalesce(l.plan_code, l.plan_name) AS code
     FROM public.subscriptions l
     WHERE l.stripe_subscription_id IS NULL AND l.status IN ('active','trial')
-      AND (l.expires_at IS NULL OR l.expires_at > now())
+      AND l.starts_at <= now() AND (l.expires_at IS NULL OR l.expires_at > now())
   ) combined
   WHERE auth.uid() IS NULL OR public.has_staff_read_access(auth.uid())
   GROUP BY combined.user_id

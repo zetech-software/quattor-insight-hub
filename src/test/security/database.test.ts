@@ -201,6 +201,9 @@ describe('consolidação: cadastro público, acesso por produto e plano manual',
     expect(await access(A, 'diesel')).toBe(false);
     await db.query("UPDATE public.subscriptions SET status='active', expires_at=now()-interval '1 day' WHERE user_id=$1", [A]);
     expect(await access(A, 'diesel')).toBe(false);
+    // Contrato legado com início no futuro não dá acesso (regra mantida do PR #4).
+    await db.query("UPDATE public.subscriptions SET expires_at=NULL, starts_at=now()+interval '1 day' WHERE user_id=$1", [A]);
+    expect(await access(A, 'diesel')).toBe(false);
   });
 
   it('só o administrador concede, troca ou retira o plano manual', async () => {

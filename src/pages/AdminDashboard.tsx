@@ -3,6 +3,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Calculator, TrendingUp, CreditCard, Activity, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { readTable } from "@/lib/dataAccess";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid } from "recharts";
 import { formatLocalDate } from "@/lib/calculationExport";
@@ -32,11 +33,12 @@ const AdminDashboard = () => {
   }, []);
 
   const loadStats = async () => {
+    // Consultas paginadas: os totais não são cortados pelo limite de linhas por consulta.
     const [profilesRes, calcsRes, subsRes, rolesRes, recentRes] = await Promise.all([
-      supabase.from("profiles").select("user_id, is_active, full_name, company_name"),
-      supabase.from("calculations").select("user_id, created_at"),
-      supabase.from("subscriptions").select("user_id, status"),
-      supabase.from("user_roles").select("user_id, role"),
+      readTable("profiles").then((rows) => ({ data: rows, error: null })),
+      readTable("calculations").then((rows) => ({ data: rows, error: null })),
+      readTable("subscriptions").then((rows) => ({ data: rows, error: null })),
+      readTable("user_roles").then((rows) => ({ data: rows, error: null })),
       supabase
         .from("calculations")
         .select("user_id, data, situacao, created_at")

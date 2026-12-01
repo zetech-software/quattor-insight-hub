@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MessageCircle, Loader2, AlertTriangle, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { readTable } from "@/lib/dataAccess";
 import { toast } from "@/hooks/use-toast";
 import { topicLabel } from "@/lib/reginaTopics";
 import { formatDateTime } from "@/lib/calculationExport";
@@ -47,7 +48,7 @@ const AdminRegina = () => {
 
     const [interactionsRes, profilesRes] = await Promise.all([
       query,
-      supabase.from("profiles").select("user_id, full_name, company_name"),
+      readTable("profiles"),
     ]);
 
     if (interactionsRes.error) {
@@ -61,7 +62,7 @@ const AdminRegina = () => {
     }
 
     const map: Record<string, string> = {};
-    for (const p of profilesRes.data || []) {
+    for (const p of profilesRes || []) {
       map[p.user_id] = p.full_name || p.company_name || "Cliente";
     }
     setNames(map);

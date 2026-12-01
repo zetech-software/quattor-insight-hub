@@ -1,4 +1,4 @@
-import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle, GraduationCap, Newspaper, Tags } from "lucide-react";
+import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle, GraduationCap, Newspaper, Tags, CreditCard } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "react-router-dom";
@@ -37,6 +37,7 @@ const adminItems = [
   { title: "Relatórios", url: "/admin/relatorios", icon: FileBarChart },
   { title: "Regina (uso)", url: "/admin/regina", icon: MessageCircle },
   { title: "Catálogo", url: "/admin/catalogo", icon: Tags, adminOnly: true },
+  { title: "Pagamentos", url: "/admin/pagamentos", icon: CreditCard, adminOnly: true },
 ];
 
 interface AppSidebarProps {

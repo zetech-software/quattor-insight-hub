@@ -23,6 +23,7 @@ import AdminClientes from "./pages/AdminClientes";
 import AdminRelatorios from "./pages/AdminRelatorios";
 import AdminRegina from "./pages/AdminRegina";
 import AdminCatalogo from "./pages/AdminCatalogo";
+import AdminPagamentos from "./pages/AdminPagamentos";
 import Cursos from "./pages/Cursos";
 import Noticias from "./pages/Noticias";
 import Regina from "./pages/Regina";
@@ -64,6 +65,7 @@ const App = () => (
                 <Route path="/admin/relatorios" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRelatorios /></ProtectedRoute>} />
                 <Route path="/admin/regina" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRegina /></ProtectedRoute>} />
                 <Route path="/admin/catalogo" element={<ProtectedRoute requiredRole={["admin"]}><AdminCatalogo /></ProtectedRoute>} />
+                <Route path="/admin/pagamentos" element={<ProtectedRoute requiredRole={["admin"]}><AdminPagamentos /></ProtectedRoute>} />
 
                 {isDev && (
                   <Route
