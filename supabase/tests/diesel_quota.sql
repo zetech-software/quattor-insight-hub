@@ -112,6 +112,28 @@ DO $$ BEGIN
   IF (public.get_diesel_usage()->>'used')::int <> 31 THEN RAISE EXCEPTION 'Previous month leaked into current'; END IF;
 END $$;
 
+-- Regra PROPOSTA (aguardando aprovação comercial): Intermediário vai de 31 a 100 inserções;
+-- a 101ª exige o plano Superior.
+DO $$ DECLARE i int; u jsonb; BEGIN
+  FOR i IN 32..100 LOOP PERFORM public.save_diesel_calculation(gen_random_uuid(), (SELECT p FROM payload)); END LOOP;
+  u := public.get_diesel_usage();
+  IF (u->>'used')::int <> 100 OR (u->>'remaining')::int <> 0 THEN RAISE EXCEPTION 'Intermediate 100th insertion: %', u; END IF;
+  BEGIN
+    PERFORM public.save_diesel_calculation(gen_random_uuid(), (SELECT p FROM payload));
+    RAISE EXCEPTION 'Intermediate allowed the 101st insertion' USING ERRCODE = 'XX000';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'diesel_quota_exceeded' THEN RAISE; END IF;
+  END;
+END $$;
+RESET ROLE;
+UPDATE public.stripe_contracts SET plan_code = 'diesel_superior_anual' WHERE object_id = 'sub_basico';
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE u jsonb; BEGIN
+  PERFORM public.save_diesel_calculation(gen_random_uuid(), (SELECT p FROM payload));
+  u := public.get_diesel_usage();
+  IF (u->>'used')::int <> 101 OR NOT (u->>'unlimited')::boolean THEN RAISE EXCEPTION 'Superior 101st insertion: %', u; END IF;
+END $$;
+
 -- Superior: unlimited.
 SELECT set_config('request.jwt.claim.sub','a2222222-2222-4222-8222-222222222222',true);
 DO $$ DECLARE i int; u jsonb; BEGIN

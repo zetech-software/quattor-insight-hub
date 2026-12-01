@@ -45,7 +45,7 @@ Pendência: criar e validar primeiro uma `rk_test_` com exatamente estas permiss
 Depois o titular cria a `rk_live_` com a mesma configuração.
 
 ## Segredos (Lovable → More → Settings → Secrets)
-`STRIPE_LIVE_API_KEY` (rk_live), `PAYMENTS_LIVE_WEBHOOK_SECRET` (whsec do endpoint live), `STRIPE_DIRECT_MODE=true`, `STRIPE_DIRECT_LIVE_ALLOWED=true`, `PAYMENTS_RETURN_ORIGINS=https://quattor-insight-hub.lovable.app` (+ domínio próprio, se houver), `BILLING_ENABLED=false` (até o passo final), `REGINA_REQUIRES_DIESEL` (conforme decisão). **Não** definir `BILLING_LOCAL_SANDBOX` nem `BILLING_SANDBOX_PROJECT_REF` em produção.
+`STRIPE_LIVE_API_KEY` (rk_live), `PAYMENTS_LIVE_WEBHOOK_SECRET` (whsec do endpoint live), `STRIPE_DIRECT_MODE=true`, `STRIPE_DIRECT_LIVE_ALLOWED=true`, `PAYMENTS_RETURN_ORIGINS=https://quattor-insight-hub.lovable.app` (+ domínio próprio, se houver), `BILLING_ENABLED=false` (até o passo final). `REGINA_REQUIRES_DIESEL`: não definir (Regina para todos, confirmado). **Não** definir `BILLING_LOCAL_SANDBOX` nem `BILLING_SANDBOX_PROJECT_REF` em produção.
 
 ## Janela de manutenção (fora do horário comercial) — ~60–90 min
 | # | Passo | Duração | Critério para seguir / interromper |
@@ -98,7 +98,9 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - Sem plano ativo no catálogo de produção até o passo 8.
 
 ## Pendências
-- **Cliente (comerciais):** franquia dos planos anuais (provisório: renovação mensal); faixa de 101 inserções; o que conta como inserção/exclusão; Regina restrita a assinantes Diesel; carência em pagamento recusado; estorno de assinatura revoga acesso; conteúdo dos Minicursos; conteúdo da Biblioteca News; Pix nas assinaturas.
+- **Cliente (comerciais):** (1) renovação das inserções nos planos anuais (provisório: mensal); (2) tolerância para pagamento recusado (provisório: nenhuma); (3) conteúdo e certificados dos Minicursos; (4) conteúdo da Biblioteca News; (5) autorização para vender só a Calculadora Diesel. Regras propostas (101 → Superior, 1 cálculo = 1 inserção, exclusão não devolve, reembolso integral encerra acesso, modalidades atuais) estão implementadas e testadas, aguardando aprovação — ver `CONSOLIDACAO.md`.
+- **Configuração confirmada:** `REGINA_REQUIRES_DIESEL` **não** deve ser definido como `true` (Regina para todos).
+- **Operação:** reembolso integral de assinatura = Dashboard Stripe → cancelar imediatamente + reembolsar.
 - **Responsável (autorizações):** plano manual Básico mensal da conta interna; rascunho da Lovable; data da janela; ativação da cobrança.
 - **Técnicas:** chave restrita (teste e live); execução da janela; remoção de `SEED_DEMO_*`; acesso ao e-mail empresarial (Titan/HostGator, fora da janela).
 

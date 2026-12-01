@@ -63,18 +63,39 @@ frontend antigo deixa de salvar até ser atualizado.
 - **Estorno:** total de compra avulsa revoga o módulo. Parcial não altera nada. Estorno de assinatura só é registrado.
 - **Cálculo:** só as entradas saem do navegador; os resultados são recalculados no servidor.
 
-## Decisões comerciais pendentes (não implementadas por presunção)
+## Definições confirmadas (01/12/2026) e conferência na branch
 
-| ID | Decisão | Estado na branch |
+| Definição | Onde está | Conferido |
 |---|---|---|
-| DEC-01 | Exatamente 101 inserções pertence ao Superior? | Catálogo configurável (limite por plano) |
-| DEC-02 | Mês civil ou aniversário do contrato; o que conta como inserção; exclusão devolve saldo? | Mês civil e regras do PR #4, ajustáveis na migration |
-| DEC-03 | Clientes antigos e convidados: viram legado com acesso ou precisam contratar? | Acesso preservado (ver acima) |
-| DEC-04 | Carência para cartão recusado; regra de estorno de assinatura | `past_due` suspende; estorno de assinatura só registra |
-| DEC-05 | Regina só para assinantes Diesel? | Desligado por padrão (`REGINA_REQUIRES_DIESEL`) |
-| DEC-06 | Conteúdo dos minicursos (quantos módulos, títulos, vídeos) e da Biblioteca News (fonte e frequência) | Tabelas prontas, sem conteúdo |
-| DEC-07 | Precedência com dois contratos Diesel ativos | Provisório: o mais generoso |
-| DEC-08 | Prazo do minicurso: 30 dias contam do processamento da confirmação, não do instante do pagamento | Como no PR #4 |
+| Regina para todos os usuários cadastrados | `REGINA_REQUIRES_DIESEL` padrão `false`; rota `/regina` sem exigência de assinatura; `reserve_regina_interaction` exige só conta ativa (limite antiabuso: 10/min, 100/dia) | Sim — **não definir** `REGINA_REQUIRES_DIESEL=true` em produção |
+| Minicurso R$ 15/módulo, acesso por 30 dias | Catálogo (`amount_cents=1500`, avulso); `access_until` = confirmação + 30 dias | Sim (homologado) — duração de 15 min é do conteúdo, não do sistema |
+| Biblioteca News R$ 10/mês ou R$ 100/ano | Catálogo | Sim |
+| Diesel Básico 1–30, R$ 100/mês ou R$ 1.000/ano | Catálogo (`monthly_calculation_limit=30`) | Sim |
+| Diesel Intermediário 31–100, R$ 300/mês ou R$ 3.000/ano | Catálogo (`=100`) | Sim |
+| Diesel Superior, R$ 500/mês ou R$ 5.000/ano | Catálogo (`unlimited_calculations=true`) | Sim |
+| Stripe (conta Qu4ttuor, integração direta) e Lovable definitiva | `docs/IMPLANTACAO-PRODUCAO.md` | Sim |
+
+## Regras técnicas PROPOSTAS (implementadas e testadas, aguardando aprovação comercial)
+
+| Regra proposta | Implementação | Teste |
+|---|---|---|
+| Superior a partir de 101 inserções | Intermediário limitado a 100; a 101ª é recusada (`diesel_quota_exceeded`) até mudar para Superior | `supabase/tests/diesel_quota.sql` (100ª passa, 101ª bloqueada, Superior libera) |
+| Cada novo cálculo = 1 inserção | `save_diesel_calculation`; repetição da mesma operação não consome de novo; edição não consome | `diesel_quota.sql` |
+| Exclusão não devolve inserção | Contador mensal independe das linhas existentes | `diesel_quota.sql` |
+| Reembolso integral encerra o acesso | Minicurso: automático (`refunded`). Assinatura: no Dashboard da Stripe usar **cancelar imediatamente + reembolsar**; o `customer.subscription.deleted` revoga o acesso | Homologado com Stripe de teste (minicurso e assinatura) |
+| Manter as modalidades homologadas | Avulso: cartão, Pix, Boleto. Assinatura: cartão, Boleto | Homologado |
+
+## Decisões comerciais ainda pendentes
+
+| # | Decisão | Estado provisório |
+|---|---|---|
+| 1 | Renovação das inserções nos planos anuais | Renovação mensal (mês civil, horário de Brasília) |
+| 2 | Tolerância para pagamento recusado | Sem tolerância: `past_due` suspende o acesso |
+| 3 | Conteúdo e certificados dos Minicursos | Estrutura pronta; produto inativo no catálogo |
+| 4 | Fornecimento e atualização da Biblioteca News | Estrutura pronta; produto inativo no catálogo |
+| 5 | Autorização para iniciar as vendas só com a Calculadora Diesel | Catálogo de produção prepara apenas Diesel ativo |
+
+Também registrado: precedência com dois contratos Diesel ativos (provisório: o mais generoso) e prazo do minicurso contado da confirmação do pagamento.
 
 ## Limites conhecidos
 
