@@ -38,7 +38,11 @@ Status: **rascunho para aprovação**. Nada abaixo foi executado em produção.
 | Invoices | Read | reconciliação expande `latest_invoice` |
 | Customer portal | Write | `create-portal-session` |
 | Demais | None | — |
-Pendência: criar e validar primeiro uma `rk_test_` com exatamente estas permissões.
+Pendência: criar e validar primeiro uma `rk_test_` com exatamente estas permissões, colando-a em
+`STRIPE_RESTRICTED_TEST_KEY` no `.env.homolog` local e rodando:
+`node scripts/deploy/verify-restricted-key.mjs supabase/functions/.env.homolog`
+(confere as 6 operações necessárias e que Customers, Charges, Refunds, Balance e Payouts são negados).
+Depois o titular cria a `rk_live_` com a mesma configuração.
 
 ## Segredos (Lovable → More → Settings → Secrets)
 `STRIPE_LIVE_API_KEY` (rk_live), `PAYMENTS_LIVE_WEBHOOK_SECRET` (whsec do endpoint live), `STRIPE_DIRECT_MODE=true`, `STRIPE_DIRECT_LIVE_ALLOWED=true`, `PAYMENTS_RETURN_ORIGINS=https://quattor-insight-hub.lovable.app` (+ domínio próprio, se houver), `BILLING_ENABLED=false` (até o passo final), `REGINA_REQUIRES_DIESEL` (conforme decisão). **Não** definir `BILLING_LOCAL_SANDBOX` nem `BILLING_SANDBOX_PROJECT_REF` em produção.
@@ -54,7 +58,7 @@ Pendência: criar e validar primeiro uma `rk_test_` com exatamente estas permiss
 | 5 | Pedir no chat da Lovable a implantação de todas as Edge Functions | 5–10 min | Funções novas respondem (OPTIONS 200) |
 | 6 | Publish do frontend | 2–5 min | Login, calculadora salva para um cliente legado de teste |
 | 7 | Auth: habilitar cadastro (More → Users → Settings), manter confirmação de e-mail | 2 min | — |
-| 8 | Catálogo de produção em `subscription_plans` (IDs live de `STRIPE-PRECOS-VERIFICADOS.md`) + segredos | 10 min | `public-plans` lista os 9 planos |
+| 8 | `scripts/deploy/01-catalogo-producao.sql` (Diesel ativo; News e Minicurso inativos) + `02-plano-manual-conta-interna.sql` (autorizado) + segredos | 10 min | Conferência do script: 6 diesel ativos, 3 inativos; conta interna com plano manual e cálculos inalterados; `public-plans` lista só os 6 Diesel |
 | 9 | Stripe live: endpoint `…/functions/v1/payments-webhook?env=live` com os 12 eventos do webhook; segredo em `PAYMENTS_LIVE_WEBHOOK_SECRET` | 5 min | Envio de teste do Dashboard retorna 200/400 assinado |
 | 10 | **Somente com autorização expressa**: código `BILLING_HOMOLOGATED = true` (commit/merge/deploy) e `BILLING_ENABLED=true`; compra real de menor valor (minicurso R$ 15) e estorno | 15 min | Contrato `paid`, acesso liberado, estorno revoga |
 
