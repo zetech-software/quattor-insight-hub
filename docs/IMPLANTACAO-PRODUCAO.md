@@ -101,7 +101,7 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - **Cliente (comerciais):** (1) renovação das inserções nos planos anuais (provisório: mensal); (2) tolerância para pagamento recusado (provisório: nenhuma); (3) conteúdo e certificados dos Minicursos; (4) conteúdo da Biblioteca News; (5) autorização para vender só a Calculadora Diesel. Regras propostas (101 → Superior, 1 cálculo = 1 inserção, exclusão não devolve, reembolso integral encerra acesso, modalidades atuais) estão implementadas e testadas, aguardando aprovação — ver `CONSOLIDACAO.md`.
 - **Configuração confirmada:** `REGINA_REQUIRES_DIESEL` **não** deve ser definido como `true` (Regina para todos).
 - **Operação:** reembolso integral de assinatura = Dashboard Stripe → cancelar imediatamente + reembolsar.
-- **Responsável (autorizações):** plano manual Básico mensal da conta interna; rascunho da Lovable; data da janela; ativação da cobrança.
+- **Responsável (autorizações):** plano manual Básico mensal da conta interna — **AUTORIZADO em 01/12/2026**, aplicar somente na janela (script 02, preservando os 7 cálculos); rascunho da Lovable; data da janela; ativação da cobrança.
 - **Técnicas:** chave restrita (teste e live); execução da janela; remoção de `SEED_DEMO_*`; acesso ao e-mail empresarial (Titan/HostGator, fora da janela).
 
 ## Reversão
