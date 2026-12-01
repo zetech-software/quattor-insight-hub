@@ -11,6 +11,12 @@ Status: **rascunho para aprovação**. Nada abaixo foi executado em produção.
 - Lovable: GitHub bidirecional; "há alterações não publicadas"; existe **1 rascunho** aberto (incorporação anterior do PR #4, commit eab82bc) — descartar/não aceitar antes do merge para evitar conflito.
 - Auth: cadastro desabilitado; confirmação de e-mail obrigatória.
 
+## Atualização de 01/12/2026 (tarde)
+- **Integração Stripe gerenciada da Lovable: desconectada** automaticamente (ambiente de teste expirado). Não reconectar, nem ativar o conector Stripe da Lovable: a integração direta usa segredos próprios (`STRIPE_LIVE_API_KEY`, `PAYMENTS_LIVE_WEBHOOK_SECRET`, `STRIPE_DIRECT_MODE`, `STRIPE_DIRECT_LIVE_ALLOWED`) e não depende de `STRIPE_SANDBOX_API_KEY`/`PAYMENTS_SANDBOX_WEBHOOK_SECRET` gerenciados. `LOVABLE_API_KEY` continua necessário apenas para a Regina.
+- **Chave pública Stripe (`pk_test_`/`pk_live_`): não é necessária.** O frontend redireciona para o Checkout hospedado pela Stripe (`hosted: true`) e não usa Stripe.js; a sugestão da Lovable se aplica ao Checkout embutido, que não é usado.
+- **Repositório vinculado:** `zetech-software/quattor-insight-hub`, branch sincronizada **`main`** (a Lovable sincroniza uma branch por vez; por isso não enxerga `consolidation/release`). O rascunho `eab82bc` existe só na Lovable.
+- **Commits automáticos da Lovable na `main`** acontecem (ex.: `9d7acc2`, 01/12 17:51: `previewAuthStorage.ts` e `types.ts`). A branch de consolidação foi atualizada com a `main`; `types.ts` foi regenerado do banco com todas as migrations (inclui `diesel_usage`, `diesel_usage_requests`, `stripe_webhook_leases`). **Antes da janela, sincronizar de novo a branch com a `main`** (autorizado) para o merge ser fast-forward.
+
 ## Pré-requisitos (antes de marcar a janela)
 1. Decisões comerciais bloqueantes fechadas (ver `CONSOLIDACAO.md`, DEC-xx): acesso de clientes antigos/convidados sem registro de assinatura; franquia dos planos anuais; restrição da Regina.
 2. Levantamento somente leitura em produção (SQL editor da Lovable):
@@ -72,7 +78,8 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - [ ] Rascunho da Lovable resolvido com José Vicente; edições congeladas durante a janela
 - [ ] `rk_test_` criada e `verify-restricted-key.mjs` aprovado; titular cria a `rk_live_` idêntica
 - [ ] Endpoint e segredo do webhook live preparados (criados no passo 9, não antes)
-- [ ] CI verde no último commit de `consolidation/release`
+- [ ] Branch sincronizada com a `main` mais recente (sem commits da Lovable faltando) e CI verde no último commit de `consolidation/release`
+- [ ] Integração Stripe gerenciada e conector Stripe da Lovable **desconectados** (não reconectar)
 
 ### Durante (na ordem; qualquer critério não atendido → parar e seguir a Reversão)
 - [ ] 1 Backup do dia confirmado + Export data concluído
