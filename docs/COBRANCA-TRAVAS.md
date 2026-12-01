@@ -1,5 +1,12 @@
 # Cobrança Quattor
 
+## Situação da conta Stripe
+
+`node scripts/stripe-account-check.mjs` com `STRIPE_RO_KEY` (chave **restrita de
+leitura**, `rk_`) consulta a conta só com GET e imprime um relatório mascarado:
+habilitação de pagamentos e repasses, exigências de verificação abertas, situação
+de cada sócio, conta bancária, produtos, preços, webhooks. Nada é alterado.
+
 ## Travas e ambientes
 
 Produção exige simultaneamente `BILLING_HOMOLOGATED` e `BILLING_ENABLED`.
