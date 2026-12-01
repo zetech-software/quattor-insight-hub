@@ -20,6 +20,7 @@ const session = { id: "cs_demo", livemode: false, url: "https://checkout.stripe.
 let lastWrite: Record<string, unknown> | null;
 let lastCheckout: URLSearchParams | null;
 let lastKey: string | null;
+let lastUrl = "";
 let claimResult = "11111111-1111-4111-8111-111111111111";
 let finishStatus: string;
 let mockedRoles = [{ role: "client" }];
@@ -41,6 +42,7 @@ for (const [key, value] of Object.entries({
 
 globalThis.fetch = (async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input.toString());
+  lastUrl = url.href;
   const json = (value: unknown) => Response.json(value);
   switch (url.pathname) {
     case "/auth/v1/user":
@@ -148,6 +150,18 @@ Deno.test("Checkout switches server-selected modes and reuses an attempt id", as
   assert.equal(lastCheckout?.get("subscription_data[metadata][userId]"), null);
   plan.checkout_mode = "subscription";
   price.type = "recurring";
+});
+
+Deno.test("Direct mode is opt-in and talks to api.stripe.com; default keeps the Lovable gateway", async () => {
+  assert.equal((await checkout(checkoutReq())).status, 200);
+  assert.ok(lastUrl.startsWith("https://connector-gateway.lovable.dev/stripe/"));
+  Deno.env.set("STRIPE_DIRECT_MODE", "true");
+  // No gateway route is mocked, so the call fails; what matters is the target host.
+  assert.equal((await checkout(checkoutReq())).status, 500);
+  assert.ok(lastUrl.startsWith("https://api.stripe.com/v1/"));
+  Deno.env.set("STRIPE_DIRECT_MODE", "false");
+  assert.equal((await checkout(checkoutReq())).status, 200);
+  assert.ok(lastUrl.startsWith("https://connector-gateway.lovable.dev/stripe/"));
 });
 
 Deno.test("Signed subscription events reconcile current state across failure, renewal, stale events and cancellation", async () => {

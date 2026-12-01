@@ -17,6 +17,7 @@ import { generateSingleCalculationXLSX } from "@/lib/excelReports";
 import type { ExportableCalculation } from "@/lib/calculationExport";
 import { LEGAL_DISCLAIMER } from "@/lib/legalDisclaimer";
 import {
+  todayInBrasilia,
   type DieselUsage, describeBalance, formatNextReset, isQuotaExhausted, newRequestId, saveErrorMessage,
 } from "@/lib/dieselQuota";
 import { fetchDieselUsage, saveDieselCalculation } from "@/lib/dieselQuotaApi";
@@ -67,7 +68,7 @@ const Index = () => {
   const [daUnit, setDaUnit] = useState<"kg/l" | "kg/m³">("kg/l");
 
   const [rawInputs, setRawInputs] = useState<Record<string, string>>({
-    data: new Date().toISOString().split("T")[0],
+    data: todayInBrasilia(),
     numeroNF: "",
     placaCT: "",
     municipioBase: "",
@@ -141,7 +142,7 @@ const Index = () => {
 
   const handleReset = () => {
     setRawInputs({
-      data: new Date().toISOString().split("T")[0],
+      data: todayInBrasilia(),
       numeroNF: "",
       placaCT: "",
       municipioBase: "",

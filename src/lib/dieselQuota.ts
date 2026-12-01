@@ -14,6 +14,13 @@ export interface DieselUsage {
 
 const BRT = "America/Sao_Paulo";
 
+/** Data de hoje (AAAA-MM-DD) no horário de Brasília, sem deslocamento de UTC. */
+export function todayInBrasilia(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: BRT, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
 /** Data da próxima renovação no horário de Brasília (DD/MM/AAAA). */
 export function formatNextReset(nextResetIso: string): string {
   return new Intl.DateTimeFormat("pt-BR", {

@@ -20,6 +20,19 @@ export function getConnectionApiKey(env: StripeEnv): string {
 // Routes api.stripe.com requests through the connector gateway.
 export function createStripeClient(env: StripeEnv): Stripe {
   const connectionApiKey = getConnectionApiKey(env);
+
+  // Optional direct mode: uses standard Stripe API keys (sk_/rk_) against
+  // api.stripe.com. Meant for isolated homologation without the Lovable gateway.
+  // Off by default; the production path keeps the connector gateway.
+  if ((Deno.env.get('STRIPE_DIRECT_MODE') ?? 'false').toLowerCase() === 'true') {
+    const expected = env === 'sandbox' ? /^(sk|rk)_test_/ : /^(sk|rk)_live_/;
+    if (!expected.test(connectionApiKey)) throw new Error('Direct mode key does not match the environment');
+    if (env === 'live' && Deno.env.get('STRIPE_DIRECT_LIVE_ALLOWED') !== 'true') {
+      throw new Error('Direct live mode is not allowed');
+    }
+    return new Stripe(connectionApiKey, { apiVersion: '2026-03-25.dahlia' });
+  }
+
   const lovableApiKey = getEnv('LOVABLE_API_KEY');
 
   return new Stripe(connectionApiKey, {
