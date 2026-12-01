@@ -2,6 +2,15 @@
 
 Status: **rascunho para aprovação**. Nada abaixo foi executado em produção.
 
+## Situação verificada em produção (01/12/2026, somente leitura)
+- Banco: `drizzle.__drizzle_migrations` com 7 registros, último de 21/09/2026 (= 0006). Aplicar 0007→0013.
+- Contas: 3, todas internas (admin com assinatura `trial`; support sem assinatura; 1 `client` **sem assinatura e com 7 cálculos**). Nenhum cliente comercial real. Após 0011–0013 a conta `client` deixa de acessar a Calculadora até receber plano manual (`set_legacy_plan`, decisão/autorização pendente). Nenhum dado é apagado.
+- Backups diários disponíveis (Database → Manage → Backups), mais recente 01/12/2026, com "Restore to this backup".
+- Segredos atuais: `BILLING_ENABLED`, `PAYMENTS_SANDBOX_WEBHOOK_SECRET` e `STRIPE_SANDBOX_API_KEY` (gerenciados pela Lovable, sandbox da Lovable — não da Qu4ttuor), `LOVABLE_API_KEY`, `SEED_DEMO_KEY`/`SEED_DEMO_TOKEN` (órfãos: função `seed-demo` removida e não implantada — remover).
+- Créditos (30 dias): 59,8 (Build 59,3 via chat; Run 0,48 coberto pela cota gratuita). Operação do sistema ≈ custo zero; edições via chat consomem créditos.
+- Lovable: GitHub bidirecional; "há alterações não publicadas"; existe **1 rascunho** aberto (incorporação anterior do PR #4, commit eab82bc) — descartar/não aceitar antes do merge para evitar conflito.
+- Auth: cadastro desabilitado; confirmação de e-mail obrigatória.
+
 ## Pré-requisitos (antes de marcar a janela)
 1. Decisões comerciais bloqueantes fechadas (ver `CONSOLIDACAO.md`, DEC-xx): acesso de clientes antigos/convidados sem registro de assinatura; franquia dos planos anuais; restrição da Regina.
 2. Levantamento somente leitura em produção (SQL editor da Lovable):
@@ -14,7 +23,7 @@ Status: **rascunho para aprovação**. Nada abaixo foi executado em produção.
    FROM public.user_roles r JOIN public.profiles p ON p.user_id = r.user_id AND p.is_active
    LEFT JOIN public.subscriptions s ON s.user_id = r.user_id
    WHERE r.role = 'client';
-   SELECT * FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 3; -- confirmar 0006 como última
+   SELECT count(*), max(created_at) FROM drizzle.__drizzle_migrations; -- esperado: 7 / 21-09-2026 (0006)
    ```
    Clientes `sem_registro` **perdem o acesso à Calculadora** após 0011/0012. Tratar conforme a decisão comercial antes da janela.
 3. Ensaio local repetido com a mesma ordem (`scripts/homolog/rehearsal-*.sql`) — já aprovado em 01/12/2026.

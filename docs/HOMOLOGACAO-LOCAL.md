@@ -37,8 +37,14 @@ docker run -d --name quattor-stripe-listen -e STRIPE_API_KEY=<sk_test> stripe/st
 | Eventos fora de ordem | integrado | Validado (`payment_failed` antes de `created`) |
 | Falha/perda de entrega e reprocessamento | integrado | Validado via `stripe events resend` |
 | Portal do cliente | integrado | Validado após correção (`billingPortal`) |
-| Compra avulsa (minicurso) paga, estorno total/parcial, expiração 30 dias | integrado | **Pendente**: exige concluir o Checkout no navegador |
-| Assinatura anual, Boleto/Pix em assinatura | — | Pendente |
+| Minicurso pago com cartão (Checkout hospedado) → contrato `paid`, acesso só ao módulo, 30 dias | integrado | Validado |
+| Estorno parcial (R$ 5) → mantém acesso; estorno do restante → `refunded`, acesso revogado | integrado | Validado |
+| Expiração do minicurso após 30 dias | local (tempo simulado) | Validado |
+| Minicurso por Boleto (assíncrono): sem acesso até compensar; `async_payment_succeeded` libera | integrado | Validado |
+| Minicurso por Pix (QR de teste autorizado) | integrado | Validado |
+| Assinaturas anuais (Diesel Superior ilimitado, News) | integrado | Validado |
+| Métodos oferecidos: avulso = cartão/Pix/Boleto; assinatura = cartão/Boleto | integrado | Validado (Pix em assinatura só se forçado) |
+| Chave restrita `rk_` com permissões mínimas | — | Pendente (etapa final; ver IMPLANTACAO-PRODUCAO.md) |
 
 ## Defeitos encontrados e corrigidos
 1. `create-portal-session` chamava `stripe.billing.portal` (inexistente no SDK 22) → portal sempre falhava. Corrigido para `stripe.billingPortal`.
