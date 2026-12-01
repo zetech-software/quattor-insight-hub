@@ -56,19 +56,28 @@ Depois o titular cria a `rk_live_` com a mesma configuração.
 ## Janela de manutenção (fora do horário comercial) — ~60–90 min
 | # | Passo | Duração | Critério para seguir / interromper |
 |---|---|---|---|
-| 0 | Avisar clientes; congelar alterações na Lovable | — | — |
-| 1 | Backup: confirmar backup diário do dia + **Export data** | 10 min | Sem export concluído → **parar** |
-| 2 | Merge `consolidation/release` → `main` (fast-forward); aguardar sync na Lovable | 5 min | Lovable mostra o commit final; sem "diverged" |
-| 3 | Aplicar migrations 0007→0013 no SQL editor, uma por vez, na ordem do journal | 10 min | Qualquer erro → parar e restaurar (R2) |
-| 4 | Verificar: consulta do pré-requisito 2 repetida; contagem de `calculations` igual à anterior; legado válido com acesso | 5 min | Divergência → R2 |
-| 5 | Pedir no chat da Lovable a implantação de todas as Edge Functions | 5–10 min | Funções novas respondem (OPTIONS 200) |
-| 6 | Publish do frontend | 2–5 min | Login, calculadora salva para um cliente legado de teste |
-| 7 | Auth: habilitar cadastro (More → Users → Settings), manter confirmação de e-mail | 2 min | — |
-| 8 | `scripts/deploy/01-catalogo-producao.sql` (Diesel ativo; News e Minicurso inativos) + `02-plano-manual-conta-interna.sql` (autorizado) + segredos | 10 min | Conferência do script: 6 diesel ativos, 3 inativos; conta interna com plano manual e cálculos inalterados; `public-plans` lista só os 6 Diesel |
-| 9 | Stripe live: endpoint `…/functions/v1/payments-webhook?env=live` com os 12 eventos do webhook; segredo em `PAYMENTS_LIVE_WEBHOOK_SECRET` | 5 min | Envio de teste do Dashboard retorna 200/400 assinado |
-| 10 | **Somente com autorização expressa**: código `BILLING_HOMOLOGATED = true` (commit/merge/deploy) e `BILLING_ENABLED=true`; compra real de menor valor (minicurso R$ 15) e estorno | 15 min | Contrato `paid`, acesso liberado, estorno revoga |
+**Ordem-chave:** as migrations entram **antes** do merge. Assim, quando a Lovable sincronizar a `main` e regenerar
+`types.ts`, ela lê o esquema **já atualizado** — o risco de tipos gerados a partir do esquema antigo não existe.
 
-Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~10–20 min). Consulta continua.
+| # | Passo | Duração | Critério para seguir / interromper |
+|---|---|---|---|
+| 0 | **Congelamento:** avisar a equipe (José Vicente e demais editores) — ninguém usa o chat/editor da Lovable até o passo 8; não aceitar rascunhos; não clicar em Publish fora do passo 8 | — | Confirmação de todos os editores |
+| 1 | Backup: confirmar backup diário do dia + **Export data** | 10 min | Sem export concluído → **parar** |
+| 2 | Pré-checagem (somente leitura): `drizzle.__drizzle_migrations` = 7; contagens de `calculations` (7), `profiles` (3), `user_roles` (3), `subscriptions` (1) anotadas | 2 min | Diferente do esperado → parar e reavaliar |
+| 3 | Migrations 0007→0013 no SQL editor, **uma por vez, na ordem do journal** (0010 depende de 0007–0009; 0013 depende de 0011) | 10 min | Qualquer erro → parar; R2 |
+| 3b | `scripts/deploy/00-registrar-migrations-drizzle.sql` | 1 min | `drizzle.__drizzle_migrations` = 14 |
+| 4 | Validação do banco: tabelas novas (`stripe_contracts`, `stripe_webhook_leases`, `diesel_usage`, `diesel_usage_requests`, `course_modules`, `news_posts`) e funções (`has_product_access`, `save_diesel_calculation`, `get_diesel_usage`, `set_legacy_plan`, `reserve_regina_interaction`) existem; contagens do passo 2 inalteradas | 3 min | Divergência → R2 |
+| 5 | Merge `consolidation/release` → `main` (fast-forward; branch sincronizada antes da janela) | 2 min | GitHub aceita sem conflito |
+| 6 | Aguardar sync da Lovable (Settings → Git: "In sync"); observar **commits automáticos** da Lovable na `main` (ex.: `types.ts`) | 5 min | Sem "diverged" |
+| 7 | **Conferência do `types.ts`:** se a Lovable gerou commit, o arquivo deve conter as tabelas e funções do passo 4; workflow **Verify** do GitHub verde no último commit da `main` (typecheck, testes, build) | 10 min | Faltou tabela/função ou Verify vermelho → **R4**; não seguir sem verde |
+| 8 | Chat da Lovable: implantar todas as Edge Functions; depois **Publish** | 10 min | OPTIONS 200 nas funções novas; login e calculadora salvam |
+| 9 | Auth: habilitar cadastro (More → Users → Settings), manter confirmação de e-mail; cadastro real de teste recebe o e-mail | 5 min | E-mail recebido e confirmado |
+| 10 | `01-catalogo-producao.sql` + `02-plano-manual-conta-interna.sql` (**autorizado**: Básico mensal) + segredos live (`BILLING_ENABLED=false`) | 10 min | 6 Diesel ativos, 3 inativos; conta interna com plano e 7 cálculos; `public-plans` lista só Diesel |
+| 11 | Stripe live: endpoint `…/functions/v1/payments-webhook?env=live` com os 12 eventos; segredo em `PAYMENTS_LIVE_WEBHOOK_SECRET` | 5 min | Envio de teste assinado aceito |
+| 12 | **Somente com autorização expressa**: `BILLING_HOMOLOGATED = true` (commit → `main` → Verify verde → implantar funções) e `BILLING_ENABLED=true`; compra real mínima e estorno | 15 min | Contrato `paid`, acesso liberado, estorno revoga |
+
+Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 8 (~20–30 min); consulta continua.
+O site publicado antigo segue no ar até o passo 8; a cobrança permanece desligada o tempo todo até o passo 12.
 
 ## Checklist definitivo da janela
 
@@ -82,17 +91,20 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - [ ] Integração Stripe gerenciada e conector Stripe da Lovable **desconectados** (não reconectar)
 
 ### Durante (na ordem; qualquer critério não atendido → parar e seguir a Reversão)
+- [ ] 0 Editores da Lovable avisados e de acordo com o congelamento
 - [ ] 1 Backup do dia confirmado + Export data concluído
-- [ ] 2 Merge fast-forward na `main`; Lovable sincronizada, sem "diverged"
-- [ ] 3 Migrations 0007→0013 no SQL editor, uma por vez
-- [ ] 3b `scripts/deploy/00-registrar-migrations-drizzle.sql` (registra 0007→0013; sem isso a Lovable tentaria reaplicá-las)
-- [ ] 4 Conferência: 7 cálculos da conta interna; `drizzle.__drizzle_migrations` = 14
-- [ ] 5 Implantação das Edge Functions pelo chat da Lovable; OPTIONS 200 nas funções novas
-- [ ] 6 Publish do frontend; login e calculadora funcionando
-- [ ] 7 Cadastro público ligado; confirmação de e-mail mantida; cadastro real de teste recebe e-mail
-- [ ] 8 Scripts `01-catalogo-producao.sql` e `02-plano-manual-conta-interna.sql`; segredos live; `BILLING_ENABLED=false`
-- [ ] 9 Webhook live criado; envio de teste aceito
-- [ ] 10 (somente com autorização expressa) cobrança: `BILLING_HOMOLOGATED=true` + `BILLING_ENABLED=true`; compra real mínima e estorno
+- [ ] 2 Pré-checagem: 7 migrations Drizzle; 7 cálculos, 3 perfis, 3 papéis, 1 assinatura
+- [ ] 3 Migrations 0007→0013 no SQL editor, uma por vez, na ordem
+- [ ] 3b `00-registrar-migrations-drizzle.sql` → 14 registros
+- [ ] 4 Tabelas e funções novas presentes; contagens inalteradas
+- [ ] 5 Merge fast-forward na `main`
+- [ ] 6 Lovable "In sync"; commits automáticos identificados
+- [ ] 7 `types.ts` com tabelas/funções novas; Verify verde na `main`
+- [ ] 8 Edge Functions implantadas; Publish; login e calculadora salvam
+- [ ] 9 Cadastro público ligado; e-mail de confirmação recebido
+- [ ] 10 Catálogo + plano manual Básico mensal (7 cálculos preservados) + segredos live; `BILLING_ENABLED=false`
+- [ ] 11 Webhook live criado; envio de teste aceito
+- [ ] 12 (somente com autorização expressa) ativação da cobrança; compra real mínima e estorno
 
 ### Depois
 - [ ] Remover segredos órfãos `SEED_DEMO_*`
@@ -102,7 +114,7 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - `BILLING_HOMOLOGATED = false` no código (`supabase/functions/_shared/stripe.ts`): `isBillingEnabled()` é falso em qualquer ambiente live, mesmo com `BILLING_ENABLED=true`.
 - Não existe `STRIPE_LIVE_API_KEY` em produção; o modo direto live também exige `STRIPE_DIRECT_LIVE_ALLOWED=true`.
 - `BILLING_LOCAL_SANDBOX` só ativa com `SUPABASE_URL` local (http/kong/localhost) **e** chave `sk_test_`/`rk_test_`; em produção (`*.supabase.co`) é ignorado.
-- Sem plano ativo no catálogo de produção até o passo 8.
+- Sem plano ativo no catálogo de produção até o passo 10.
 
 ## Pendências
 - **Cliente (comerciais):** (1) renovação das inserções nos planos anuais (provisório: mensal); (2) tolerância para pagamento recusado (provisório: nenhuma); (3) conteúdo e certificados dos Minicursos; (4) conteúdo da Biblioteca News; (5) autorização para vender só a Calculadora Diesel. Regras propostas (101 → Superior, 1 cálculo = 1 inserção, exclusão não devolve, reembolso integral encerra acesso, modalidades atuais) estão implementadas e testadas, aguardando aprovação — ver `CONSOLIDACAO.md`.
@@ -111,8 +123,20 @@ Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~
 - **Responsável (autorizações):** plano manual Básico mensal da conta interna — **AUTORIZADO em 01/12/2026**, aplicar somente na janela (script 02, preservando os 7 cálculos); rascunho da Lovable; data da janela; ativação da cobrança.
 - **Técnicas:** chave restrita (teste e live); execução da janela; remoção de `SEED_DEMO_*`; acesso ao e-mail empresarial (Titan/HostGator, fora da janela).
 
+### Itens apontados pela Lovable — situação
+| Item | Situação |
+|---|---|
+| Portal do cliente | **Resolvido.** Produção configurada no Dashboard (atualizar cartão, faturas, cancelar no fim do período, sem troca de plano); teste salvo (`bpc_1UhroWC9Hplquc9GidfEdNwj`); defeito `billing.portal` → `billingPortal` corrigido e homologado. Em produção só depende de `PAYMENTS_RETURN_ORIGINS` (passo 10). |
+| Armazenamento `course-videos` | **Não bloqueia o lançamento.** Só é usado para vídeos de Minicurso (produto inativo). Script pronto e testado: `scripts/deploy/03-bucket-course-videos.sql` (bucket privado, acesso apenas pela função `course-media` com URL assinada). Executar quando os vídeos chegarem (pendência comercial 3). |
+| Prioridade entre contratos Diesel | **Resolvido provisoriamente.** Regra atual: vale o plano mais generoso (testado em `diesel_quota.sql`). O checkout bloqueia nova assinatura do mesmo produto (409 `already_subscribed`), e hoje nenhuma conta tem dois contratos. Sem impacto no lançamento; confirmação comercial opcional. |
+
 ## Reversão
 - **R1 – cobrança**: `BILLING_ENABLED=false` (efeito imediato, sem deploy).
 - **R2 – banco**: More → Database → Manage → Backups → restaurar o backup do passo 1 (irreversível, alguns minutos fora do ar) **e** R3.
 - **R3 – código/funções**: Lovable → histórico → restaurar versão anterior ao merge (reimplanta funções; não altera banco) ou `git revert` do merge na `main`.
-- Ordem: R1 sempre primeiro; R2 só se o banco divergir; R3 junto com R2.
+- **R4 – `types.ts` incompatível** (commit automático da Lovable sem as tabelas/funções novas, ou Verify vermelho na `main`):
+  1. Não publicar; manter congelamento.
+  2. Conferir no SQL editor que o banco tem as tabelas/funções do passo 4 (se não tiver, é R2).
+  3. Pedir no chat da Lovable para regenerar os tipos do banco atual; **ou** restaurar o arquivo do merge: `git checkout <sha-do-merge> -- src/integrations/supabase/types.ts`, commit e push na `main`.
+  4. Aguardar Verify verde e "In sync" antes do passo 8. Se não convergir em 15 min: R3 (voltar o código) mantendo o banco migrado — o site antigo continua lendo os dados; só a gravação de cálculos fica indisponível até nova janela.
+- Ordem: R1 sempre primeiro; R4 para tipos; R2 só se o banco divergir; R3 junto com R2.
