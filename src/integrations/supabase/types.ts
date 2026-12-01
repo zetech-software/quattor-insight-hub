@@ -46,6 +46,7 @@ export type Database = {
           volume_nf: number
           volume_recebido: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dac20?: number | null
@@ -124,6 +125,7 @@ export type Database = {
           received_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -168,6 +170,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           cnpj?: string | null
@@ -210,6 +213,7 @@ export type Database = {
           topic: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -249,6 +253,7 @@ export type Database = {
           stripe_product_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents?: number | null
           billing_period?: string
@@ -309,6 +314,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           billing_period?: string | null
           cancel_at_period_end?: boolean
@@ -365,6 +371,7 @@ export type Database = {
           ticket_id: string
           uploaded_by: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -415,6 +422,7 @@ export type Database = {
           is_internal: boolean
           ticket_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           author_is_support?: boolean
@@ -451,6 +459,7 @@ export type Database = {
           ticket_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           last_read_at?: string
           ticket_id: string
@@ -490,6 +499,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_name?: string | null
           assigned_to?: string | null
@@ -535,6 +545,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -554,7 +565,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      clear_must_change_password: { Args: never; Returns: undefined }
+      clear_must_change_password: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       has_admin_area_access: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
         Args: {
