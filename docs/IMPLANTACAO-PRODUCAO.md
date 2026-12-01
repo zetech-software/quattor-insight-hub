@@ -50,6 +50,8 @@ Pendência: criar e validar primeiro uma `rk_test_` com exatamente estas permiss
 (confere as 6 operações necessárias e que Customers, Charges, Refunds, Balance e Payouts são negados).
 Depois o titular cria a `rk_live_` com a mesma configuração.
 
+**Resultado (01/12/2026): `rk_test_` da Qu4ttuor APROVADA** — 7 operações necessárias com 200 (Prices leitura; Checkout Sessions criar, ler com itens, listar por payment_intent; Subscriptions leitura; Subscriptions + Invoices com `latest_invoice`; Customer portal criar sessão) e 5 recursos negados com 403 (Customers, Charges, Refunds, Balance, Payouts). Liberada a criação da `rk_live_` idêntica.
+
 ## Segredos (Lovable → More → Settings → Secrets)
 `STRIPE_LIVE_API_KEY` (rk_live), `PAYMENTS_LIVE_WEBHOOK_SECRET` (whsec do endpoint live), `STRIPE_DIRECT_MODE=true`, `STRIPE_DIRECT_LIVE_ALLOWED=true`, `PAYMENTS_RETURN_ORIGINS=https://quattor-insight-hub.lovable.app` (+ domínio próprio, se houver), `BILLING_ENABLED=false` (até o passo final). `REGINA_REQUIRES_DIESEL`: não definir (Regina para todos, confirmado). **Não** definir `BILLING_LOCAL_SANDBOX` nem `BILLING_SANDBOX_PROJECT_REF` em produção.
 
