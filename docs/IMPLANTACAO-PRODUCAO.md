@@ -64,6 +64,44 @@ Depois o titular cria a `rk_live_` com a mesma configuração.
 
 Interrupção das calculadoras: apenas a **gravação** entre os passos 3 e 6 (~10–20 min). Consulta continua.
 
+## Checklist definitivo da janela
+
+### Antes de marcar (D-1 ou antes)
+- [ ] Decisões comerciais bloqueantes respondidas pelo cliente (ver "Pendências" abaixo)
+- [ ] Autorização do responsável para: merge, migrations, publicação, plano manual (Básico mensal) e, em separado, ativação da cobrança
+- [ ] Rascunho da Lovable resolvido com José Vicente; edições congeladas durante a janela
+- [ ] `rk_test_` criada e `verify-restricted-key.mjs` aprovado; titular cria a `rk_live_` idêntica
+- [ ] Endpoint e segredo do webhook live preparados (criados no passo 9, não antes)
+- [ ] CI verde no último commit de `consolidation/release`
+
+### Durante (na ordem; qualquer critério não atendido → parar e seguir a Reversão)
+- [ ] 1 Backup do dia confirmado + Export data concluído
+- [ ] 2 Merge fast-forward na `main`; Lovable sincronizada, sem "diverged"
+- [ ] 3 Migrations 0007→0013 no SQL editor, uma por vez
+- [ ] 3b `scripts/deploy/00-registrar-migrations-drizzle.sql` (registra 0007→0013; sem isso a Lovable tentaria reaplicá-las)
+- [ ] 4 Conferência: 7 cálculos da conta interna; `drizzle.__drizzle_migrations` = 14
+- [ ] 5 Implantação das Edge Functions pelo chat da Lovable; OPTIONS 200 nas funções novas
+- [ ] 6 Publish do frontend; login e calculadora funcionando
+- [ ] 7 Cadastro público ligado; confirmação de e-mail mantida; cadastro real de teste recebe e-mail
+- [ ] 8 Scripts `01-catalogo-producao.sql` e `02-plano-manual-conta-interna.sql`; segredos live; `BILLING_ENABLED=false`
+- [ ] 9 Webhook live criado; envio de teste aceito
+- [ ] 10 (somente com autorização expressa) cobrança: `BILLING_HOMOLOGATED=true` + `BILLING_ENABLED=true`; compra real mínima e estorno
+
+### Depois
+- [ ] Remover segredos órfãos `SEED_DEMO_*`
+- [ ] Registrar resultado da janela em `docs/`
+
+## Garantias contra cobrança real antes da autorização
+- `BILLING_HOMOLOGATED = false` no código (`supabase/functions/_shared/stripe.ts`): `isBillingEnabled()` é falso em qualquer ambiente live, mesmo com `BILLING_ENABLED=true`.
+- Não existe `STRIPE_LIVE_API_KEY` em produção; o modo direto live também exige `STRIPE_DIRECT_LIVE_ALLOWED=true`.
+- `BILLING_LOCAL_SANDBOX` só ativa com `SUPABASE_URL` local (http/kong/localhost) **e** chave `sk_test_`/`rk_test_`; em produção (`*.supabase.co`) é ignorado.
+- Sem plano ativo no catálogo de produção até o passo 8.
+
+## Pendências
+- **Cliente (comerciais):** franquia dos planos anuais (provisório: renovação mensal); faixa de 101 inserções; o que conta como inserção/exclusão; Regina restrita a assinantes Diesel; carência em pagamento recusado; estorno de assinatura revoga acesso; conteúdo dos Minicursos; conteúdo da Biblioteca News; Pix nas assinaturas.
+- **Responsável (autorizações):** plano manual Básico mensal da conta interna; rascunho da Lovable; data da janela; ativação da cobrança.
+- **Técnicas:** chave restrita (teste e live); execução da janela; remoção de `SEED_DEMO_*`; acesso ao e-mail empresarial (Titan/HostGator, fora da janela).
+
 ## Reversão
 - **R1 – cobrança**: `BILLING_ENABLED=false` (efeito imediato, sem deploy).
 - **R2 – banco**: More → Database → Manage → Backups → restaurar o backup do passo 1 (irreversível, alguns minutos fora do ar) **e** R3.
