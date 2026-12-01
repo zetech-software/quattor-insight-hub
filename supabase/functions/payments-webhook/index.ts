@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
       if (event.type === "charge.refunded") {
         note = await applyRefund(db, createStripeClient(env), environment, event.data.object as Stripe.Charge);
       } else {
-        contract = await reconcile(db, createStripeClient(env), environment, target);
+        contract = await reconcileContract(db, createStripeClient(env), environment, target);
       }
     } catch (error) {
       refused = (error as { code?: string }).code === "INTERNAL_ACCOUNT";

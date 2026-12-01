@@ -33,6 +33,9 @@ async function account(role) {
   const password = 'Local-' + randomUUID() + '-42';
   const { user } = ok(await admin.auth.admin.createUser({email, password, email_confirm: true}), 'create local user');
   ok(await admin.from('user_roles').upsert({user_id:user.id,role},{onConflict:'user_id,role'}), 'assign local role');
+  // Consolidated rules: writing a calculation requires a Diesel entitlement. Client
+  // accounts here receive a legacy (non-Stripe) subscription, as invited clients have.
+  if (role === 'client') ok(await admin.from('subscriptions').insert({user_id:user.id,status:'active'}), 'legacy local entitlement');
   const sdk = client();
   ok(await sdk.auth.signInWithPassword({email,password}), 'local sign-in');
   return {id:user.id,email,password,sdk};
@@ -43,20 +46,27 @@ const manager = await account('manager');
 const owner = await account('admin');
 const support = await account('support');
 const calculation = user_id => ({user_id,volume_nf:10000,peso_liquido:8350,massa_especifica_20_nf:840,temperatura_amostra:25,densidade_amostra:0.835,temperatura_ct:25});
+const save = async (sdk, user_id) => ok(await sdk.rpc('save_diesel_calculation', {p_request_id: randomUUID(), p_calculation: calculation(user_id)}), 'save own calculation');
 
 await test('real Auth session and own calculation are usable', async () => {
   assert.equal(ok(await a.sdk.rpc('is_account_ready'),'eligibility'),true);
-  ok(await a.sdk.from('calculations').insert(calculation(a.id)),'own calculation');
+  await save(a.sdk, a.id);
 });
 await test('client A cannot read or write client B calculations', async () => {
-  ok(await b.sdk.from('calculations').insert(calculation(b.id)),'B calculation');
+  await save(b.sdk, b.id);
   const visible = ok(await a.sdk.from('calculations').select('user_id'),'read own history');
   assert.deepEqual(visible.map(row=>row.user_id),[a.id]);
+  // Direct inserts are revoked in the consolidated schema; identity comes from the session.
   assert.ok((await a.sdk.from('calculations').insert(calculation(b.id))).error);
+  // The RPC ignores any user_id in the payload and always records the session user.
+  ok(await a.sdk.rpc('save_diesel_calculation', {p_request_id: randomUUID(), p_calculation: calculation(b.id)}), 'save ignores foreign user_id');
+  const after = ok(await b.sdk.from('calculations').select('user_id'), 'B history unchanged');
+  assert.ok(after.every(row => row.user_id === b.id));
+  assert.equal(after.length, 1);
 });
 await test('staff retains monitoring but manager/support cannot update client or staff profiles directly', async () => {
   for (const staff of [manager,support]) {
-    assert.equal(ok(await staff.sdk.from('calculations').select('id'),'staff monitoring').length,2);
+  assert.equal(ok(await staff.sdk.from('calculations').select('id'),'staff monitoring').length,3);
     for (const target of [a,owner]) {
       const changed = ok(await staff.sdk.from('profiles').update({is_active:false}).eq('user_id',target.id).select('user_id'),'restricted target');
       assert.equal(changed.length,0);

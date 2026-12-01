@@ -2,7 +2,7 @@ name: Verify
 on:
   pull_request:
   push:
-    branches: [main, audit/security-hardening]
+    branches: [main, audit/security-hardening, consolidation/release]
 permissions:
   contents: read
 jobs:

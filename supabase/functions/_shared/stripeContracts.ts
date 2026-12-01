@@ -1,6 +1,7 @@
 // Reconciliacao de contratos: le o estado atual na Stripe e devolve o contrato.
 // Compartilhado entre o webhook e a ressincronizacao administrativa.
 import type { Stripe } from "./stripe.ts";
+export type { Stripe };
 import { catalogEnvironment } from "./stripe.ts";
 import { assertNotInternalAccount } from "./provisionClient.ts";
 import { adminClient } from "./provisionClient.ts";
