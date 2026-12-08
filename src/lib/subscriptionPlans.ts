@@ -40,6 +40,18 @@ export async function fetchPublicPlans(): Promise<PublicPlansResult> {
   };
 }
 
+/** Abre o Checkout hospedado pela Stripe e devolve o endereço da sessão. */
+export async function startCheckout(
+  planCode: string,
+  environment: "test" | "production",
+): Promise<string | null> {
+  const { data, error } = await supabase.functions.invoke<{ url?: string }>("create-checkout", {
+    body: { planCode, environment: environment === "production" ? "live" : "sandbox" },
+  });
+  if (error || !data?.url) return null;
+  return data.url;
+}
+
 export function formatPlanPrice(plan: PublicPlan): string | null {
   if (plan.amount_cents === null || plan.amount_cents === undefined) return null;
   const value = plan.amount_cents / 100;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,9 @@ import {
   type PublicPlan,
   fetchPublicPlans,
   formatPlanPrice,
+  startCheckout,
 } from "@/lib/subscriptionPlans";
+import { toast } from "@/hooks/use-toast";
 
 type Period = "mensal" | "anual";
 
@@ -25,6 +27,25 @@ const Assinatura = () => {
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [billingReady, setBillingReady] = useState(false);
   const [period, setPeriod] = useState<Period>("mensal");
+  const [environment, setEnvironment] = useState<"test" | "production">("test");
+  const [startingPlan, setStartingPlan] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const checkoutResult = searchParams.get("checkout");
+
+  const handleSubscribe = async (planCode: string) => {
+    setStartingPlan(planCode);
+    const url = await startCheckout(planCode, environment);
+    if (!url) {
+      setStartingPlan(null);
+      toast({
+        title: "Não foi possível iniciar o pagamento",
+        description: "Tente novamente em alguns instantes.",
+        variant: "destructive",
+      });
+      return;
+    }
+    window.location.assign(url);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +53,7 @@ const Assinatura = () => {
       if (cancelled) return;
       setPlans(result.plans);
       setBillingReady(result.billingReady);
+      setEnvironment(result.environment);
       setLoading(false);
     });
     return () => {
@@ -64,6 +86,25 @@ const Assinatura = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-12 space-y-12">
+        {checkoutResult === "sucesso" && (
+          <Card className="border-primary">
+            <CardHeader>
+              <CardTitle className="font-heading text-lg">Pagamento recebido</CardTitle>
+              <CardDescription>
+                Assim que a confirmação chegar, enviaremos as instruções de acesso para o seu e-mail.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        )}
+        {checkoutResult === "cancelado" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-heading text-lg">Pagamento não concluído</CardTitle>
+              <CardDescription>Nada foi cobrado. Você pode escolher um plano quando quiser.</CardDescription>
+            </CardHeader>
+          </Card>
+        )}
+
         <section className="text-center space-y-4">
           <h1 className="text-3xl sm:text-4xl font-bold font-heading">
             Conferência de recebimento de diesel, sem retrabalho
@@ -149,7 +190,12 @@ const Assinatura = () => {
                           </li>
                         ))}
                       </ul>
-                      <Button className="w-full" disabled={!billingReady}>
+                      <Button
+                        className="w-full"
+                        disabled={!billingReady || startingPlan !== null}
+                        onClick={() => handleSubscribe(plan.code)}
+                      >
+                        {startingPlan === plan.code && <Loader2 className="h-4 w-4 animate-spin" />}
                         {billingReady ? "Assinar" : "Assinatura em breve"}
                       </Button>
                     </CardContent>

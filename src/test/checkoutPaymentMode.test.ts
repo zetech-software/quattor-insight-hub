@@ -22,7 +22,7 @@ function loadHandler(file: string, services: Record<string, unknown>): Handler {
   return handler;
 }
 
-function checkout(paymentMode: string, enabled = true) {
+function checkout(paymentMode: string, enabled = true, session: unknown = { url: "https://checkout.stripe.com/c/pay/simulado" }) {
   const select = vi.fn().mockReturnThis();
   const query = {
     select,
@@ -32,7 +32,7 @@ function checkout(paymentMode: string, enabled = true) {
       error: null,
     }),
   };
-  const create = vi.fn().mockResolvedValue({ client_secret: "simulado" });
+  const create = vi.fn().mockResolvedValue(session);
   const handler = loadHandler("supabase/functions/create-checkout/index.ts", {
     createClient: () => ({ from: () => query }),
     catalogEnvironment: () => "test",
@@ -89,6 +89,24 @@ describe("Checkout por modalidade do catálogo", () => {
       mode: "subscription", metadata: { planCode: "curso-modulo-1" },
       subscription_data: { metadata: { planCode: "curso-modulo-1" } },
     });
+  });
+
+  it("Checkout hospedado devolve o endereço da sessão e retorna para /assinatura", async () => {
+    const { handler, create } = checkout("subscription");
+    const response = await handler(checkoutRequest());
+    expect(await response.json()).toEqual({ url: "https://checkout.stripe.com/c/pay/simulado" });
+    const params = create.mock.calls[0][0];
+    expect(params.success_url).toBe("https://quattor-insight-hub.lovable.app/assinatura?checkout=sucesso");
+    expect(params.cancel_url).toBe("https://quattor-insight-hub.lovable.app/assinatura?checkout=cancelado");
+    expect(params).not.toHaveProperty("ui_mode");
+    expect(params).not.toHaveProperty("return_url");
+  });
+
+  it.each([{}, { url: null }, { type: "unauthorized" }])("sessão sem endereço (%j) devolve erro 500", async (session) => {
+    const { handler } = checkout("subscription", true, session);
+    const response = await handler(checkoutRequest());
+    expect(response.status).toBe(500);
+    expect(await response.json()).not.toHaveProperty("url");
   });
 
   it("cobrança desligada continua impedindo a criação da sessão", async () => {

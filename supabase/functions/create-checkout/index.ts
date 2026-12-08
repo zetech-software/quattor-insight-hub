@@ -11,6 +11,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Endereço fixo de retorno: nunca vem do navegador.
+const RETURN_URL = "https://quattor-insight-hub.lovable.app/assinatura";
+
 /**
  * Checkout preparado, comercialmente desligado.
  * O navegador envia apenas o código interno do plano; preço, produto e ambiente
@@ -33,7 +36,6 @@ Deno.serve(async (req) => {
     const planCode = typeof body.planCode === "string" ? body.planCode : "";
     const rawEnv = body.environment === "live" ? "live" : "sandbox";
     const environment: StripeEnv = rawEnv;
-    const returnUrl = typeof body.returnUrl === "string" ? body.returnUrl : "";
 
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(planCode)) {
       return json({ error: "Plano inválido." }, 400);
@@ -74,23 +76,25 @@ Deno.serve(async (req) => {
     if (!plan.stripe_price_id) {
       return json({ error: "Plano sem preço configurado." }, 409);
     }
-    if (!/^https?:\/\//.test(returnUrl)) {
-      return json({ error: "Endereço de retorno inválido." }, 400);
-    }
 
     const stripe = createStripeClient(environment);
     const session = await stripe.checkout.sessions.create({
       line_items: [{ price: plan.stripe_price_id, quantity: 1 }],
       mode: plan.payment_mode === "payment" ? "payment" : "subscription",
-      ui_mode: "embedded_page",
-      return_url: returnUrl,
+      success_url: `${RETURN_URL}?checkout=sucesso`,
+      cancel_url: `${RETURN_URL}?checkout=cancelado`,
       ...(plan.payment_mode === "payment"
         ? {}
         : { subscription_data: { metadata: { planCode: plan.code } } }),
       metadata: { planCode: plan.code },
     });
 
-    return json({ clientSecret: session.client_secret });
+    if (!session?.url) {
+      console.error("create-checkout error: session without url");
+      return json({ error: "Não foi possível iniciar o pagamento." }, 500);
+    }
+
+    return json({ url: session.url });
   } catch (e) {
     console.error("create-checkout error:", (e as Error).message);
     return json({ error: "Não foi possível iniciar o pagamento." }, 500);
