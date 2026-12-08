@@ -251,6 +251,7 @@ export type Database = {
           sort_order: number
           stripe_price_id: string | null
           stripe_product_id: string | null
+          payment_mode: string
           updated_at: string
         }
         ComputedFields: never
@@ -270,6 +271,7 @@ export type Database = {
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          payment_mode?: string
           updated_at?: string
         }
         Update: {
@@ -288,6 +290,7 @@ export type Database = {
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          payment_mode?: string
           updated_at?: string
         }
         Relationships: []
