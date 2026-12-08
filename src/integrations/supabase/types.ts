@@ -248,6 +248,7 @@ export type Database = {
           is_active: boolean
           is_recommended: boolean
           name: string
+          payment_mode: string
           sort_order: number
           stripe_price_id: string | null
           stripe_product_id: string | null
@@ -267,6 +268,7 @@ export type Database = {
           is_active?: boolean
           is_recommended?: boolean
           name: string
+          payment_mode?: string
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
@@ -285,6 +287,7 @@ export type Database = {
           is_active?: boolean
           is_recommended?: boolean
           name?: string
+          payment_mode?: string
           sort_order?: number
           stripe_price_id?: string | null
           stripe_product_id?: string | null
