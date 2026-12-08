@@ -15,4 +15,4 @@
 - [ ] Obtain access to an authorized customer-owned isolated resource or confirm its unused free capacity; current Cloud cannot be switched to an external database and new drafts share live data. Cloud usage is credit-metered, not guaranteed free.
 - [ ] Obtain commercial priority for multiple active Diesel contracts and identify legacy mapping and course module codes/content-delivery endpoint.
 - [ ] Complete sandbox approved/declined checkout, actual signed webhook replay, renewal/cancellation, quota/concurrency, product separation, and course-expiry checks once isolation is available.
-- [ ] Finalize rollback evidence for the incorporated revision without executing destructive operations; preserve BILLING_HOMOLOGATED=false.
+- [ ] Finalize rollback evidence for the incorporated revision without executing destructive operations; BILLING_HOMOLOGATED=true since 2026-12-08 (owner-authorized, sandbox homologation only); no live plans, live key or live webhook.

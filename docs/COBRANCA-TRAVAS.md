@@ -21,8 +21,8 @@ Enquanto qualquer uma estiver desligada:
 ## Estado atual
 
 - `BILLING_ENABLED`: ligado (`true`) — o segredo foi mantido, nada foi removido.
-- `BILLING_HOMOLOGATED`: **desligado (`false`)** — é esta trava que mantém a
-  cobrança bloqueada hoje.
+- `BILLING_HOMOLOGATED`: **ligado (`true`)** desde 08/12/2026, autorizado pelo dono só para
+  homologação em sandbox. Sem planos de produção nem chave Live, não há cobrança real.
 
 ## Ao entrar na homologação comercial
 

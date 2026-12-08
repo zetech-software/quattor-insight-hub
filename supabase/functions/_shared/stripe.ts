@@ -98,7 +98,7 @@ export async function verifyWebhook(
  * desligada mesmo que o segredo BILLING_ENABLED esteja ligado.
  * Nenhuma configuração ou segredo é removido.
  */
-const BILLING_HOMOLOGATED = false;
+const BILLING_HOMOLOGATED = true;
 
 /**
  * Chave comercial de liberação. Exige a homologação comercial acima E o
