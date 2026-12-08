@@ -14,6 +14,16 @@ export interface ProvisionInput {
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
   status?: "active" | "trial" | "expired" | "cancelled";
+  /**
+   * Pagamento único (acesso avulso por prazo fixo). Quando presente, o acesso é
+   * gravado em `one_time_access` e a assinatura recorrente NUNCA é tocada.
+   */
+  oneTimeAccess?: {
+    checkoutSessionId: string;
+    paymentIntentId?: string | null;
+    startsAt: string;
+    expiresAt: string;
+  } | null;
 }
 
 export function adminClient(): SupabaseClient {
@@ -111,6 +121,27 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     })
     .eq("user_id", userId);
   if (profileError) throw new Error(`profile failed: ${profileError.message}`);
+
+  // Pagamento único: registro próprio, separado da assinatura recorrente.
+  // Um registro por sessão de Checkout; avisos repetidos não duplicam nem estendem o prazo.
+  if (input.oneTimeAccess) {
+    if (!input.planCode) throw new Error("Pagamento único sem código de plano");
+    const { error } = await supabase.from("one_time_access").upsert(
+      {
+        user_id: userId,
+        plan_code: input.planCode,
+        environment: input.environment,
+        stripe_checkout_session_id: input.oneTimeAccess.checkoutSessionId,
+        stripe_payment_intent_id: input.oneTimeAccess.paymentIntentId ?? null,
+        stripe_customer_id: input.stripeCustomerId ?? null,
+        starts_at: input.oneTimeAccess.startsAt,
+        expires_at: input.oneTimeAccess.expiresAt,
+      },
+      { onConflict: "stripe_checkout_session_id", ignoreDuplicates: true },
+    );
+    if (error) throw new Error(`one-time access failed: ${error.message}`);
+    return { userId, created };
+  }
 
   // Assinatura vinculada.
   const subscription = {

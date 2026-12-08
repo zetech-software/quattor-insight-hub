@@ -111,6 +111,46 @@ export type Database = {
         }
         Relationships: []
       }
+      one_time_access: {
+        Row: {
+          created_at: string
+          environment: string
+          expires_at: string
+          id: string
+          plan_code: string
+          starts_at: string
+          stripe_checkout_session_id: string
+          stripe_customer_id: string | null
+          stripe_payment_intent_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          expires_at: string
+          id?: string
+          plan_code: string
+          starts_at?: string
+          stripe_checkout_session_id: string
+          stripe_customer_id?: string | null
+          stripe_payment_intent_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          expires_at?: string
+          id?: string
+          plan_code?: string
+          starts_at?: string
+          stripe_checkout_session_id?: string
+          stripe_customer_id?: string | null
+          stripe_payment_intent_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       payment_events: {
         Row: {
           attempts: number

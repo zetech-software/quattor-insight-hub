@@ -143,23 +143,33 @@ Deno.serve(async (req) => {
           if (session.payment_status !== "unpaid") {
             const email = session.customer_details?.email ?? session.customer_email ?? "";
             if (email) {
-              const currentPeriodStart = new Date();
-              await provisionClient({
+              const base = {
                 email,
                 fullName: session.customer_details?.name ?? null,
                 planCode: session.metadata?.planCode ?? null,
                 environment: catalogEnv,
                 stripeCustomerId: typeof session.customer === "string" ? session.customer : null,
-                stripeSubscriptionId: typeof session.subscription === "string" ? session.subscription : null,
-                ...(typeof session.subscription !== "string"
-                  ? {
-                    billingPeriod: "unico",
-                    currentPeriodStart: currentPeriodStart.toISOString(),
-                    currentPeriodEnd: new Date(currentPeriodStart.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-                  }
-                  : {}),
-                status: "active",
-              });
+                status: "active" as const,
+              };
+              if (typeof session.subscription === "string") {
+                await provisionClient({ ...base, stripeSubscriptionId: session.subscription });
+              } else {
+                // Pagamento único: acesso de 30 dias em registro próprio.
+                // A assinatura recorrente do cliente não é alterada.
+                if (typeof session.id !== "string" || !session.id) {
+                  throw new Error("Pagamento único sem identificador de sessão");
+                }
+                const startsAt = new Date();
+                await provisionClient({
+                  ...base,
+                  oneTimeAccess: {
+                    checkoutSessionId: session.id,
+                    paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
+                    startsAt: startsAt.toISOString(),
+                    expiresAt: new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                  },
+                });
+              }
             } else {
               console.error("checkout sem e-mail confirmado:", session.id);
             }

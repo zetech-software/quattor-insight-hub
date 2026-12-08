@@ -61,6 +61,7 @@ function webhook(eventType: string, subscription: unknown, enabled = true) {
     verifyWebhook: async () => ({
       id: "evt_test", type: eventType, livemode: false,
       data: { object: {
+        id: "cs_test_sessao", payment_intent: "pi_test",
         payment_status: "paid", subscription, customer: "cus_test",
         customer_details: { email: "cliente@example.test" },
         metadata: { planCode: "curso-modulo-1" },
@@ -122,11 +123,20 @@ describe.each(["checkout.session.completed", "checkout.session.async_payment_suc
     vi.setSystemTime(new Date("2026-12-08T14:29:00.000Z"));
     const { handler, provisionClient } = webhook(eventType, subscription);
     expect((await handler(new Request("https://example.test/webhook?env=sandbox", { method: "POST" }))).status).toBe(200);
-    expect(provisionClient).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      planCode: "curso-modulo-1", billingPeriod: "unico", stripeSubscriptionId: null,
-      currentPeriodStart: "2026-12-08T14:29:00.000Z",
-      currentPeriodEnd: "2027-01-07T14:29:00.000Z",
-    }));
+    expect(provisionClient).toHaveBeenCalledTimes(1);
+    const input = provisionClient.mock.calls[0][0];
+    expect(input).toMatchObject({
+      planCode: "curso-modulo-1",
+      oneTimeAccess: {
+        checkoutSessionId: "cs_test_sessao", paymentIntentId: "pi_test",
+        startsAt: "2026-12-08T14:29:00.000Z",
+        expiresAt: "2027-01-07T14:29:00.000Z",
+      },
+    });
+    // Nada que possa sobrescrever a assinatura recorrente.
+    expect(input).not.toHaveProperty("stripeSubscriptionId");
+    expect(input).not.toHaveProperty("billingPeriod");
+    expect(input).not.toHaveProperty("currentPeriodEnd");
   });
 
   it("subscription string preserva assinatura sem impor período único", async () => {
@@ -137,6 +147,7 @@ describe.each(["checkout.session.completed", "checkout.session.async_payment_suc
     expect(input).not.toHaveProperty("billingPeriod");
     expect(input).not.toHaveProperty("currentPeriodStart");
     expect(input).not.toHaveProperty("currentPeriodEnd");
+    expect(input).not.toHaveProperty("oneTimeAccess");
   });
 });
 
@@ -145,4 +156,52 @@ it("webhook com cobrança desligada não provisiona acesso", async () => {
   const response = await handler(new Request("https://example.test/webhook?env=sandbox", { method: "POST" }));
   expect(await response.json()).toMatchObject({ billing: "disabled" });
   expect(provisionClient).not.toHaveBeenCalled();
+});
+describe("provisionClient com pagamento único", () => {
+  function load(existingSubscription: { id: string } | null) {
+    const writes: Array<{ table: string; op: string; row?: Record<string, unknown>; options?: unknown }> = [];
+    const from = (table: string) => ({
+      select: () => ({ eq: () => table === "user_roles"
+        ? Promise.resolve({ data: [{ role: "client" }], error: null })
+        : { limit: () => ({ maybeSingle: async () => ({ data: existingSubscription, error: null }) }) } }),
+      upsert: async (row: Record<string, unknown>, options: unknown) => { writes.push({ table, op: "upsert", row, options }); return { error: null }; },
+      insert: async (row: Record<string, unknown>) => { writes.push({ table, op: "insert", row }); return { error: null }; },
+      update: (row: Record<string, unknown>) => ({ eq: async () => { writes.push({ table, op: "update", row }); return { error: null }; } }),
+    });
+    const client = { from, auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
+    const output = ts.transpileModule(readFileSync("supabase/functions/_shared/provisionClient.ts", "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const context = createContext({
+      exports: {}, require: () => ({ createClient: () => client }),
+      Deno: { env: { get: () => "x" } }, console,
+    });
+    new Script(output).runInContext(context);
+    return { provisionClient: (context.exports as any).provisionClient, writes };
+  }
+
+  const oneTime = {
+    email: "cliente@example.test", planCode: "minicurso_modulo", environment: "test" as const,
+    oneTimeAccess: { checkoutSessionId: "cs_1", paymentIntentId: "pi_1", startsAt: "2026-12-08T15:26:45.000Z", expiresAt: "2027-01-07T15:26:45.000Z" },
+  };
+
+  it("grava registro separado e não toca na assinatura recorrente ativa", async () => {
+    const { provisionClient, writes } = load({ id: "sub-row" });
+    await provisionClient(oneTime);
+    expect(writes.filter((w) => w.table === "subscriptions")).toEqual([]);
+    const access = writes.filter((w) => w.table === "one_time_access");
+    expect(access).toHaveLength(1);
+    expect(access[0].row).toMatchObject({
+      user_id: "u1", plan_code: "minicurso_modulo", stripe_checkout_session_id: "cs_1",
+      expires_at: "2027-01-07T15:26:45.000Z",
+    });
+    expect(access[0].options).toEqual({ onConflict: "stripe_checkout_session_id", ignoreDuplicates: true });
+  });
+
+  it("assinatura recorrente continua atualizando a assinatura, sem acesso avulso", async () => {
+    const { provisionClient, writes } = load({ id: "sub-row" });
+    await provisionClient({ email: "cliente@example.test", planCode: "news_mensal", environment: "test", stripeSubscriptionId: "sub_1" });
+    expect(writes.filter((w) => w.table === "one_time_access")).toEqual([]);
+    expect(writes.filter((w) => w.table === "subscriptions" && w.op === "update")).toHaveLength(1);
+  });
 });
