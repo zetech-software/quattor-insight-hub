@@ -2,3 +2,5 @@
 - Stripe is called directly at api.stripe.com with the project's own keys (`supabase/functions/_shared/stripe.ts`), never through the Lovable connector gateway — managed payments are disconnected. Checkout is Stripe-hosted: `create-checkout` returns the session `url` and the return address is fixed server-side, never taken from the browser.
 
 - One-time payments (Checkout `mode=payment`) are written only to `public.one_time_access` (one row per Checkout session, upsert ignoring duplicates); `provisionClient` must never write `subscriptions` for them. Why: `subscriptions` holds one row per user, so a one-time purchase would overwrite the active recurring contract.
+
+- Subscription plan identity is the pair `(code, environment)`, enforced by a database unique constraint. Why: test and live catalogs must coexist with the same plan codes.
