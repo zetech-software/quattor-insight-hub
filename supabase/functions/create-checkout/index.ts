@@ -1,15 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import {
   type StripeEnv,
   catalogEnvironment,
   createStripeClient,
   isBillingEnabled,
 } from "../_shared/stripe.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 // Endereço fixo de retorno: nunca vem do navegador.
 const RETURN_URL = "https://quattor-insight-hub.lovable.app/assinatura";
@@ -41,15 +37,16 @@ Deno.serve(async (req) => {
       return json({ error: "Plano inválido." }, 400);
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const backendUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!backendUrl || !serviceKey) return json({ error: "Não foi possível validar o plano." }, 500);
+    const supabase = createClient(backendUrl, serviceKey);
 
     const { data: plan, error } = await supabase
       .from("subscription_plans")
       .select("code, name, stripe_price_id, environment, is_active, payment_mode")
       .eq("code", planCode)
+      .eq("environment", catalogEnvironment(environment))
       .maybeSingle();
 
     if (error) {

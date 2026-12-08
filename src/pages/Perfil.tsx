@@ -70,7 +70,7 @@ const Perfil = () => {
         .maybeSingle(),
       supabase
         .from("subscriptions")
-        .select("plan_name, plan_code, status, expires_at")
+        .select("plan_name, plan_code, environment, status, expires_at")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
@@ -103,6 +103,7 @@ const Perfil = () => {
         .from("subscription_plans")
         .select("name")
         .eq("code", sub.plan_code)
+        .eq("environment", sub.environment)
         .maybeSingle();
       setSubscription({
         plan_name: plan?.name ?? sub.plan_name,

@@ -14,7 +14,7 @@ function loadHandler(file: string, services: Record<string, unknown>): Handler {
   const context = createContext({
     exports: {},
     require: () => services,
-    Deno: { serve: (value: Handler) => { handler = value; }, env: { get: () => undefined } },
+    Deno: { serve: (value: Handler) => { handler = value; }, env: { get: () => "local-test-double" } },
     Request, Response, URL, Date, console,
   });
   new Script(output, { filename: file }).runInContext(context);
@@ -38,6 +38,7 @@ function checkout(paymentMode: string, enabled = true, session: unknown = { url:
     catalogEnvironment: () => "test",
     createStripeClient: () => ({ checkout: { sessions: { create } } }),
     isBillingEnabled: () => enabled,
+    corsHeaders: {},
   });
   return { handler, create, select };
 }
@@ -75,6 +76,35 @@ function webhook(eventType: string, subscription: unknown, enabled = true) {
 afterEach(() => vi.useRealTimers());
 
 describe("Checkout por modalidade do catálogo", () => {
+  it.each([["live", "production"], ["sandbox", "test"]])("busca news_mensal em %s sem confundir o catálogo %s", async (environment, catalog) => {
+    const filters = new Map<string, string>();
+    const rows = [
+      { code: "news_mensal", environment: "test", stripe_price_id: "price_test", is_active: true, payment_mode: "subscription" },
+      { code: "news_mensal", environment: "production", stripe_price_id: "price_live", is_active: true, payment_mode: "subscription" },
+    ];
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn(function (key: string, value: string) { filters.set(key, value); return query; }),
+      maybeSingle: async () => {
+        const matches = rows.filter(row => Array.from(filters).every(([key, value]) => row[key as keyof typeof row] === value));
+        return { data: matches.length === 1 ? matches[0] : null, error: matches.length > 1 ? { code: "PGRST116" } : null };
+      },
+    };
+    const create = vi.fn().mockResolvedValue({ url: "https://checkout.stripe.com/simulated" });
+    const client = vi.fn(() => ({ checkout: { sessions: { create } } }));
+    const handler = loadHandler("supabase/functions/create-checkout/index.ts", {
+      createClient: () => ({ from: () => query }), corsHeaders: {},
+      catalogEnvironment: (env: string) => env === "live" ? "production" : "test",
+      createStripeClient: client, isBillingEnabled: () => true,
+    });
+    const response = await handler(new Request("https://example.test/checkout", { method: "POST", body: JSON.stringify({ planCode: "news_mensal", environment }) }));
+    expect(response.status).toBe(200);
+    expect(filters.get("environment")).toBe(catalog);
+    expect(client).toHaveBeenCalledWith(environment);
+    expect(create.mock.calls[0][0].line_items[0].price).toBe(environment === "live" ? "price_live" : "price_test");
+    expect(await response.json()).toHaveProperty("url");
+  });
+
   it("pagamento único mantém planCode e não envia subscription_data", async () => {
     const { handler, create, select } = checkout("payment");
     expect((await handler(checkoutRequest())).status).toBe(200);

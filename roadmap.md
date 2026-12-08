@@ -1,9 +1,13 @@
 # Stripe homologation
 
+## Checkout plan lookup correction
+- [x] Filter Checkout and profile plan lookups by code and environment; 27 regression tests passed.
+- [x] Deploy create-checkout and verify news_mensal live returns HTTP 200 and a live hosted checkout URL without paying.
+
 ## Current catalog environment correction
 - [x] Pass the build environment to public-plans and accept live/sandbox aliases; 25 regression tests passed.
 - [x] Deploy public-plans and verify production responds HTTP 200 with environment production and no active plans.
-- [ ] Verify the published page requests production once the requested publication finishes; the currently served page still requests the previous version.
+- [x] Verify the published page requests public-plans?env=production after publication.
 
 - [x] Inspect calculation creation/deletion paths in PR #4 and current schema without production writes.
 - [x] Prepare technical plan for confirmed monthly limits and unlimited Superior plan.
