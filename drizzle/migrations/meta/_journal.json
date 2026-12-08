@@ -64,6 +64,13 @@
       "when": 1796744965004,
       "tag": "0008_subscription_plans_unique_code_environment",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796747498780,
+      "tag": "0009_restrict_subscription_plans_read_access",
+      "breakpoints": true
     }
   ]
 }
