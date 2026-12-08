@@ -26,7 +26,7 @@ export const catalogEnvironment = (): "test" | "production" =>
   import.meta.env.PROD ? "production" : "test";
 
 export async function fetchPublicPlans(): Promise<PublicPlansResult> {
-  const { data, error } = await supabase.functions.invoke<PublicPlansResult>("public-plans", {
+  const { data, error } = await supabase.functions.invoke<PublicPlansResult>(`public-plans?env=${catalogEnvironment()}`, {
     method: "GET",
   });
 

@@ -6,3 +6,5 @@
 - Subscription plan identity is the pair `(code, environment)`, enforced by a database unique constraint. Why: test and live catalogs must coexist with the same plan codes.
 
 - Direct subscription-plan reads are limited to staff or the customer's own subscription matched by code and environment; commercial offers use `public-plans`. Why: inactive catalogs and provider identifiers must not be exposed to unrelated customers.
+
+- Public catalog requests explicitly select production for production builds and test otherwise; the endpoint also maps live/sandbox to production/test. Why: a missing environment must not route the published checkout to sandbox.

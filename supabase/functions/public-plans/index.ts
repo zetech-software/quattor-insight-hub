@@ -1,10 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { isBillingEnabled } from "../_shared/stripe.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 /**
  * Leitura pública do catálogo comercial.
@@ -25,11 +21,15 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url);
     const rawEnv = url.searchParams.get("env");
-    const environment = rawEnv === "production" ? "production" : "test";
+    const environment = rawEnv === "production" || rawEnv === "live" ? "production" : "test";
+
+    const backendUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!backendUrl || !serviceKey) return json({ error: "Não foi possível carregar os planos." }, 500);
 
     const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      backendUrl,
+      serviceKey,
     );
 
     const { data, error } = await supabase
