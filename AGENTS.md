@@ -4,3 +4,5 @@
 - One-time payments (Checkout `mode=payment`) are written only to `public.one_time_access` (one row per Checkout session, upsert ignoring duplicates); `provisionClient` must never write `subscriptions` for them. Why: `subscriptions` holds one row per user, so a one-time purchase would overwrite the active recurring contract.
 
 - Subscription plan identity is the pair `(code, environment)`, enforced by a database unique constraint. Why: test and live catalogs must coexist with the same plan codes.
+
+- Direct subscription-plan reads are limited to staff or the customer's own subscription matched by code and environment; commercial offers use `public-plans`. Why: inactive catalogs and provider identifiers must not be exposed to unrelated customers.
