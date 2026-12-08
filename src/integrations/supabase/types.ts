@@ -111,6 +111,55 @@ export type Database = {
         }
         Relationships: []
       }
+      content_items: {
+        Row: {
+          content_type: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          file_name: string | null
+          file_url: string | null
+          id: string
+          is_active: boolean
+          plan_code: string
+          sort_order: number
+          storage_path: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          is_active?: boolean
+          plan_code: string
+          sort_order?: number
+          storage_path?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          is_active?: boolean
+          plan_code?: string
+          sort_order?: number
+          storage_path?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       one_time_access: {
         Row: {
           created_at: string
@@ -613,6 +662,7 @@ export type Database = {
         Returns: undefined
       }
       has_admin_area_access: { Args: { _user_id: string }; Returns: boolean }
+      has_paid_plan_access: { Args: { _plan_code: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

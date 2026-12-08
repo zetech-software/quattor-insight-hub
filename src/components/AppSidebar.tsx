@@ -1,4 +1,4 @@
-import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle } from "lucide-react";
+import { Calculator, History, LayoutDashboard, Users, FileBarChart, LogOut, Sun, Moon, Bot, UserCircle, MessageCircle, BookOpen, FolderOpen } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate } from "react-router-dom";
@@ -22,17 +22,21 @@ import { useTheme } from "@/hooks/useTheme";
 const clientItems = [
   { title: "Calculadora", url: "/", icon: Calculator },
   { title: "Histórico", url: "/historico", icon: History },
+  { title: "Meus conteúdos", url: "/conteudos", icon: BookOpen },
   { title: "Regina (Assistente)", url: "/regina", icon: Bot },
   { title: "Perfil", url: "/perfil", icon: UserCircle },
 ];
 
 /** Admin/Dono não usa a Regina como assistente — só acompanha o uso em /admin/regina. */
 const REGINA_ASSISTANT_URL = "/regina";
+/** Meus conteúdos é só do cliente; a equipe interna usa /admin/conteudos. */
+const CLIENT_CONTENT_URL = "/conteudos";
 
 const adminItems = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
   { title: "Clientes", url: "/admin/clientes", icon: Users },
   { title: "Relatórios", url: "/admin/relatorios", icon: FileBarChart },
+  { title: "Conteúdos", url: "/admin/conteudos", icon: FolderOpen },
   { title: "Regina (uso)", url: "/admin/regina", icon: MessageCircle },
 ];
 
@@ -47,7 +51,9 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   const navigate = useNavigate();
   const collapsed = state === "collapsed";
   const isStaff = role === "admin" || role === "manager" || role === "support";
-  const mainItems = (role === "admin" ? clientItems.filter((i) => i.url !== REGINA_ASSISTANT_URL) : clientItems)
+  const mainItems = clientItems
+    .filter((i) => !(role === "admin" && i.url === REGINA_ASSISTANT_URL))
+    .filter((i) => !(isStaff && i.url === CLIENT_CONTENT_URL))
     // Contas internas veem "Minha conta" no lugar de "Perfil".
     .map((i) => (i.url === "/perfil" && isStaff ? { ...i, title: "Minha conta" } : i));
   const mainLabel = "Principal";

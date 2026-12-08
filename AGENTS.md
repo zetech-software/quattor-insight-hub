@@ -8,3 +8,7 @@
 - Direct subscription-plan reads are limited to staff or the customer's own subscription matched by code and environment; commercial offers use `public-plans`. Why: inactive catalogs and provider identifiers must not be exposed to unrelated customers.
 
 - Public catalog requests explicitly select production for production builds and test otherwise; the endpoint also maps live/sandbox to production/test. Why: a missing environment must not route the published checkout to sandbox.
+
+- Paid content access is decided only in the database: `public.has_paid_plan_access(plan_code)` (active subscription, or unexpired `one_time_access`; one-time plans never unlock through `subscriptions`) gates both `content_items` rows and files in the private `paid-content` bucket, matched by `content_items.storage_path`. The browser opens files with short-lived signed URLs and never filters entitlement itself. Why: links and files must not reach customers who have not paid.
+
+- Content writes (rows and bucket files) require `has_admin_area_access` (admin, manager); support is read-only. `/conteudos` is client-only, staff use `/admin/conteudos`.

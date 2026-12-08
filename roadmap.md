@@ -1,5 +1,10 @@
 # Stripe homologation
 
+## Paid content delivery
+- [x] content_items table, private paid-content storage, client page /conteudos and admin page /admin/conteudos; access checked with a temporary test account (paid/expired/unpaid/inactive, file open and refusal).
+- [ ] Owner decision: sandbox (test-card) purchases currently unlock content the same as live purchases, because content is linked by plan code only.
+- [ ] Owner to register the real materials for each plan in Admin > Conteúdos.
+
 ## Checkout plan lookup correction
 - [x] Filter Checkout and profile plan lookups by code and environment; 27 regression tests passed.
 - [x] Deploy create-checkout and verify news_mensal live returns HTTP 200 and a live hosted checkout URL without paying.

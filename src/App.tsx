@@ -23,6 +23,8 @@ import AdminClientes from "./pages/AdminClientes";
 import AdminRelatorios from "./pages/AdminRelatorios";
 import AdminRegina from "./pages/AdminRegina";
 import Regina from "./pages/Regina";
+import MeusConteudos from "./pages/MeusConteudos";
+import AdminConteudos from "./pages/AdminConteudos";
 import NotFound from "./pages/NotFound";
 const DevPerfis = lazy(() => import("./pages/DevPerfis"));
 const isDev = import.meta.env.DEV;
@@ -50,11 +52,13 @@ const App = () => (
 
                 <Route path="/historico" element={<ProtectedRoute><Historico /></ProtectedRoute>} />
                 <Route path="/regina" element={<ProtectedRoute blockedRoles={["admin"]}><Regina /></ProtectedRoute>} />
+                <Route path="/conteudos" element={<ProtectedRoute blockedRoles={["admin", "manager", "support"]}><MeusConteudos /></ProtectedRoute>} />
                 <Route path="/perfil" element={<ProtectedRoute><Perfil /></ProtectedRoute>} />
                 <Route path="/pet" element={<Navigate to="/regina" replace />} />
                 <Route path="/admin" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminDashboard /></ProtectedRoute>} />
                 <Route path="/admin/clientes" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminClientes /></ProtectedRoute>} />
                 <Route path="/admin/relatorios" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRelatorios /></ProtectedRoute>} />
+                <Route path="/admin/conteudos" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminConteudos /></ProtectedRoute>} />
                 <Route path="/admin/regina" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRegina /></ProtectedRoute>} />
 
                 {isDev && (
