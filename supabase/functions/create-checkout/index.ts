@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
 
     const { data: plan, error } = await supabase
       .from("subscription_plans")
-      .select("code, name, stripe_price_id, environment, is_active")
+      .select("code, name, stripe_price_id, environment, is_active, payment_mode")
       .eq("code", planCode)
       .maybeSingle();
 
@@ -81,10 +81,12 @@ Deno.serve(async (req) => {
     const stripe = createStripeClient(environment);
     const session = await stripe.checkout.sessions.create({
       line_items: [{ price: plan.stripe_price_id, quantity: 1 }],
-      mode: "subscription",
+      mode: plan.payment_mode === "payment" ? "payment" : "subscription",
       ui_mode: "embedded_page",
       return_url: returnUrl,
-      subscription_data: { metadata: { planCode: plan.code } },
+      ...(plan.payment_mode === "payment"
+        ? {}
+        : { subscription_data: { metadata: { planCode: plan.code } } }),
       metadata: { planCode: plan.code },
     });
 

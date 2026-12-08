@@ -143,6 +143,7 @@ Deno.serve(async (req) => {
           if (session.payment_status !== "unpaid") {
             const email = session.customer_details?.email ?? session.customer_email ?? "";
             if (email) {
+              const currentPeriodStart = new Date();
               await provisionClient({
                 email,
                 fullName: session.customer_details?.name ?? null,
@@ -150,6 +151,13 @@ Deno.serve(async (req) => {
                 environment: catalogEnv,
                 stripeCustomerId: typeof session.customer === "string" ? session.customer : null,
                 stripeSubscriptionId: typeof session.subscription === "string" ? session.subscription : null,
+                ...(typeof session.subscription !== "string"
+                  ? {
+                    billingPeriod: "unico",
+                    currentPeriodStart: currentPeriodStart.toISOString(),
+                    currentPeriodEnd: new Date(currentPeriodStart.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                  }
+                  : {}),
                 status: "active",
               });
             } else {
