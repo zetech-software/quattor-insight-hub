@@ -10,7 +10,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { role, profile } = useAuth();
-  const isAdmin = role === "admin" || role === "manager" || role === "support";
+  const isAdmin = role === "admin" || role === "manager" || role === "support" || role === "tech";
 
   const initials = profile?.full_name
     ? profile.full_name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()
@@ -38,7 +38,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </main>
         </div>
       </div>
-      {role !== "admin" && <ReginaFab />}
+      {role !== "admin" && role !== "tech" && <ReginaFab />}
 
     </SidebarProvider>
   );

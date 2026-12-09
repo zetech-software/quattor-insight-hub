@@ -47,7 +47,7 @@ const AdminDashboard = () => {
     // Contas de equipe (dono, gestão e suporte) não entram nas contagens de clientes.
     const staffIds = new Set(
       (rolesRes.data || [])
-        .filter((r) => r.role === "admin" || r.role === "manager" || r.role === "support")
+        .filter((r) => r.role !== "client")
         .map((r) => r.user_id)
     );
 

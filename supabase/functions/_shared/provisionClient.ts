@@ -56,7 +56,7 @@ async function findUserIdByEmail(supabase: SupabaseClient, email: string): Promi
 }
 
 /** Papéis internos da Qu4ttuor: nunca podem ser provisionados por pagamento. */
-export const INTERNAL_ROLES = ["admin", "support", "manager"] as const;
+export const INTERNAL_ROLES = ["admin", "support", "manager", "tech"] as const;
 
 export function internalRolesOf(roles: Array<{ role?: string | null }> | null | undefined): string[] {
   return (roles ?? [])
@@ -80,6 +80,11 @@ export async function assertNotInternalAccount(supabase: SupabaseClient, userId:
   if (error) throw new Error(`role check failed: ${error.message}`);
   const internal = internalRolesOf(data as Array<{ role?: string | null }>);
   if (internal.length > 0) throw new InternalAccountError(internal);
+  const { data: pending, error: pendingError } = await supabase.rpc(
+    "is_pending_staff_invitation", { _user_id: userId },
+  );
+  if (pendingError) throw new Error(`staff invitation check failed: ${pendingError.message}`);
+  if (pending === true) throw new InternalAccountError(["staff-invitation"]);
 }
 
 /**

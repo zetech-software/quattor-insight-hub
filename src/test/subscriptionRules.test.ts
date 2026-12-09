@@ -38,7 +38,7 @@ describe("uma única assinatura Diesel por cliente", () => {
       insert: async (row: Row) => { if (table === "subscriptions") { order.push("grava"); writes.push({ op: "insert", row }); } return { error: null }; },
       update: (row: Row) => ({ eq: async () => { if (table === "subscriptions") { order.push("grava"); writes.push({ op: "update", row }); } return { error: null }; } }),
     });
-    const client = { from, auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
+    const client = { from, rpc: async () => ({ data: false, error: null }), auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
     const { exports } = run("supabase/functions/_shared/provisionClient.ts", { createClient: () => client });
     const cancel = vi.fn(async (_id: string) => { order.push("encerra anterior"); });
     const buy = (planCode: string, stripeSubscriptionId: string, withCancel = true) => exports.provisionClient({

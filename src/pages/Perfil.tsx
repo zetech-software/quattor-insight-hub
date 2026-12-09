@@ -26,6 +26,7 @@ const roleLabels: Record<string, string> = {
   admin: "Proprietário",
   manager: "Gestão",
   support: "Suporte",
+  tech: "Equipe Técnica",
   client: "Cliente",
 };
 
@@ -71,7 +72,7 @@ const formatDay = (iso: string | null | undefined) =>
 const Perfil = () => {
   const { user, role, refreshProfile } = useAuth();
   // Contas internas (Dono, Gestão, Suporte) veem apenas a própria conta, sem dados de empresa cliente.
-  const isStaff = role === "admin" || role === "manager" || role === "support";
+  const isStaff = role === "admin" || role === "manager" || role === "support" || role === "tech";
   const pageTitle = isStaff ? "Minha conta" : "Perfil";
   const [form, setForm] = useState<FormState>(empty);
   const [loading, setLoading] = useState(true);

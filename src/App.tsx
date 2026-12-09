@@ -48,18 +48,18 @@ const App = () => (
                 <Route path="/definir-nova-senha" element={<ProtectedRoute allowPasswordChange><DefinirSenha /></ProtectedRoute>} />
                 <Route path="/definir-senha" element={<Navigate to="/definir-nova-senha" replace />} />
                 <Route path="/completar-cadastro" element={<ProtectedRoute allowProfileCompletion><CompletarCadastro /></ProtectedRoute>} />
-                <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
+                <Route path="/" element={<ProtectedRoute blockedRoles={["tech"]}><Index /></ProtectedRoute>} />
 
-                <Route path="/historico" element={<ProtectedRoute><Historico /></ProtectedRoute>} />
-                <Route path="/regina" element={<ProtectedRoute blockedRoles={["admin"]}><Regina /></ProtectedRoute>} />
-                <Route path="/conteudos" element={<ProtectedRoute blockedRoles={["admin", "manager", "support"]}><MeusConteudos /></ProtectedRoute>} />
+                <Route path="/historico" element={<ProtectedRoute blockedRoles={["tech"]}><Historico /></ProtectedRoute>} />
+                <Route path="/regina" element={<ProtectedRoute blockedRoles={["admin", "tech"]}><Regina /></ProtectedRoute>} />
+                <Route path="/conteudos" element={<ProtectedRoute blockedRoles={["admin", "manager", "support", "tech"]}><MeusConteudos /></ProtectedRoute>} />
                 <Route path="/perfil" element={<ProtectedRoute><Perfil /></ProtectedRoute>} />
                 <Route path="/pet" element={<Navigate to="/regina" replace />} />
-                <Route path="/admin" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminDashboard /></ProtectedRoute>} />
-                <Route path="/admin/clientes" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminClientes /></ProtectedRoute>} />
-                <Route path="/admin/relatorios" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRelatorios /></ProtectedRoute>} />
-                <Route path="/admin/conteudos" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminConteudos /></ProtectedRoute>} />
-                <Route path="/admin/regina" element={<ProtectedRoute requiredRole={["admin", "manager", "support"]}><AdminRegina /></ProtectedRoute>} />
+                <Route path="/admin" element={<ProtectedRoute requiredRole={["admin", "manager", "support", "tech"]}><AdminDashboard /></ProtectedRoute>} />
+                <Route path="/admin/clientes" element={<ProtectedRoute requiredRole={["admin", "manager", "support", "tech"]}><AdminClientes /></ProtectedRoute>} />
+                <Route path="/admin/relatorios" element={<ProtectedRoute requiredRole={["admin", "manager", "support", "tech"]}><AdminRelatorios /></ProtectedRoute>} />
+                <Route path="/admin/conteudos" element={<ProtectedRoute requiredRole={["admin", "manager", "support", "tech"]}><AdminConteudos /></ProtectedRoute>} />
+                <Route path="/admin/regina" element={<ProtectedRoute requiredRole={["admin", "manager", "support", "tech"]}><AdminRegina /></ProtectedRoute>} />
 
                 {isDev && (
                   <Route

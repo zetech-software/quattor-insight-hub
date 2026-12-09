@@ -673,7 +673,7 @@ export type Database = {
       has_staff_read_access: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "client" | "manager" | "support"
+      app_role: "admin" | "client" | "manager" | "support" | "tech"
       regina_interaction_status: "pendente" | "respondida" | "falha"
       subscription_status: "active" | "trial" | "expired" | "cancelled"
       ticket_priority: "baixa" | "normal" | "alta" | "urgente"
@@ -810,7 +810,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "client", "manager", "support"],
+      app_role: ["admin", "client", "manager", "support", "tech"],
       regina_interaction_status: ["pendente", "respondida", "falha"],
       subscription_status: ["active", "trial", "expired", "cancelled"],
       ticket_priority: ["baixa", "normal", "alta", "urgente"],
