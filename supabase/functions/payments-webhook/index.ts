@@ -22,7 +22,7 @@ const statusMap: Record<string, "active" | "trial" | "expired" | "cancelled"> = 
   past_due: "expired",
   canceled: "cancelled",
   unpaid: "expired",
-  incomplete: "trial",
+  incomplete: "expired",
   incomplete_expired: "expired",
   paused: "expired",
 };
@@ -36,10 +36,10 @@ function subscriptionFields(subscription: any) {
   const item = subscription.items?.data?.[0];
   const periodStart = item?.current_period_start ?? subscription.current_period_start;
   const periodEnd = item?.current_period_end ?? subscription.current_period_end;
-  const status = statusMap[subscription.status];
-  if (!status) throw new Error("Estado de assinatura Stripe desconhecido");
   return {
-    status,
+    status: statusMap[subscription.status] ?? "expired",
+    // Inadimplência suspende acesso, sem vender outro contrato recuperável.
+    stripe_recovery_pending: !["active", "trialing", "canceled", "incomplete_expired"].includes(subscription.status),
     billing_period: item?.price?.recurring?.interval === "year" ? "anual" : "mensal",
     stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : null,
     stripe_product_id: typeof item?.price?.product === "string" ? item.price.product : null,
@@ -55,8 +55,10 @@ async function updateSubscriptionFromStripe(subscription: any, env: "test" | "pr
   const { error } = await getSupabase()
     .from("subscriptions")
     .update(subscriptionFields(subscription))
+    .eq("environment", env)
     .eq("stripe_subscription_id", subscription.id)
-    .eq("environment", env);
+    // Cancelamento definitivo é terminal para o mesmo contrato na Stripe.
+    .neq("status", "cancelled");
   if (error) throw new Error(`subscription sync failed: ${error.message}`);
 }
 
@@ -80,28 +82,27 @@ function invoiceSubscriptionId(invoice: {
   return subscriptionReference(invoice.subscription);
 }
 
-async function reconcileSubscription(env: StripeEnv, subscriptionId: string) {
+async function retrieveScopedSubscription(env: StripeEnv, subscriptionId: string) {
   // Os eventos podem chegar fora de ordem. Não restaurar acesso a partir de
   // um payload antigo, nem bloquear por uma fatura já recuperada.
   const current = await createStripeClient(env).subscriptions.retrieve(subscriptionId);
   if (current.id !== subscriptionId || current.livemode !== (env === "live")) {
     throw new Error("Assinatura Stripe retornada não corresponde ao ambiente ou contrato");
   }
-  await updateSubscriptionFromStripe(current, catalogEnvironment(env));
+  return current;
 }
 
-/** Encerra de imediato a assinatura Diesel anterior quando o cliente troca de faixa. */
-async function cancelPreviousSubscription(env: StripeEnv, stripeSubscriptionId: string) {
-  const stripe = createStripeClient(env);
-  try {
-    const previous = await stripe.subscriptions.retrieve(stripeSubscriptionId);
-    if (previous.status === "canceled" || previous.status === "incomplete_expired") return;
-  } catch (e) {
-    if ((e as { code?: string }).code === "resource_missing") return;
-    throw e;
-  }
-  await stripe.subscriptions.cancel(stripeSubscriptionId);
-  console.log("assinatura Diesel anterior encerrada na troca de faixa");
+async function releaseCheckoutHold(session: any, env: "test" | "production") {
+  const holdId = session.metadata?.checkoutHoldId;
+  const userId = session.metadata?.accountUserId;
+  if (typeof holdId !== "string" || typeof userId !== "string") return;
+  const { error } = await getSupabase()
+    .from("recurring_checkout_holds")
+    .delete()
+    .eq("id", holdId)
+    .eq("user_id", userId)
+    .eq("environment", env);
+  if (error) throw new Error(`checkout hold release failed: ${error.message}`);
 }
 
 Deno.serve(async (req) => {
@@ -152,6 +153,7 @@ Deno.serve(async (req) => {
 
     if (insertError && !isDuplicate) {
       console.error("payment_events insert failed:", insertError.code, insertError.message);
+      return new Response("Webhook event was not recorded", { status: 500 });
     }
 
     if (isDuplicate) {
@@ -195,93 +197,89 @@ Deno.serve(async (req) => {
         case "checkout.session.completed":
         case "checkout.session.async_payment_succeeded": {
           const session: any = event.data.object;
-          if (session.payment_status !== "unpaid") {
-            const email = session.customer_details?.email ?? session.customer_email ?? "";
-            if (email) {
-              const base = {
-                email,
-                fullName: session.customer_details?.name ?? null,
-                planCode: session.metadata?.planCode ?? null,
-                environment: catalogEnv,
-                stripeCustomerId: typeof session.customer === "string" ? session.customer : null,
-                status: "active" as const,
-              };
-              if (typeof session.subscription === "string") {
-                // O período pago vem da própria assinatura na Stripe. Se a leitura
-                // falhar, o acesso é liberado assim mesmo e o período chega no
-                // próximo aviso da assinatura.
-                let details: ReturnType<typeof subscriptionFields> | null = null;
-                try {
-                  details = subscriptionFields(
-                    await createStripeClient(env).subscriptions.retrieve(session.subscription),
-                  );
-                } catch (e) {
-                  console.error("leitura da assinatura falhou:", (e as Error).message);
-                }
-                await provisionClient({
-                  ...base,
-                  stripeSubscriptionId: session.subscription,
-                  ...(details
-                    ? {
-                        status: details.status,
-                        billingPeriod: details.billing_period,
-                        stripeProductId: details.stripe_product_id,
-                        stripePriceId: details.stripe_price_id,
-                        currentPeriodStart: details.current_period_start,
-                        currentPeriodEnd: details.current_period_end,
-                      }
-                    : {}),
-                  cancelStripeSubscription: (previousId: string) => cancelPreviousSubscription(env, previousId),
-                });
-              } else {
-                // Pagamento único: acesso de 30 dias em registro próprio.
-                // A assinatura recorrente do cliente não é alterada.
-                if (typeof session.id !== "string" || !session.id) {
-                  throw new Error("Pagamento único sem identificador de sessão");
-                }
-                const startsAt = new Date();
-                await provisionClient({
-                  ...base,
-                  oneTimeAccess: {
-                    checkoutSessionId: session.id,
-                    paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
-                    startsAt: startsAt.toISOString(),
-                    expiresAt: new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-                  },
-                });
-              }
-            } else {
-              console.error("checkout sem e-mail confirmado:", session.id);
+          const providerSubscriptionId = typeof session.subscription === "string"
+            ? session.subscription
+            : typeof session.subscription?.id === "string" ? session.subscription.id : null;
+          const recurring = session.mode === "subscription" || providerSubscriptionId !== null;
+          const authorizedPayment = session.payment_status === "paid" ||
+            (recurring && session.payment_status === "no_payment_required");
+          if (!authorizedPayment) break;
+
+          const email = session.customer_details?.email ?? session.customer_email ?? "";
+          const accountUserId = recurring && typeof session.metadata?.accountUserId === "string"
+            ? session.metadata.accountUserId
+            : null;
+          if (!email && !accountUserId) {
+            throw new Error("Pagamento sem cliente identificável");
+          }
+          const base = {
+            email,
+            accountUserId,
+            fullName: session.customer_details?.name ?? null,
+            planCode: session.metadata?.planCode ?? null,
+            environment: catalogEnv,
+            stripeCustomerId: typeof session.customer === "string" ? session.customer : null,
+            status: "active" as const,
+          };
+          if (recurring) {
+            if (!providerSubscriptionId) throw new Error("Checkout recorrente sem identificador Stripe.");
+            // Confirma estado atual na Stripe antes de gravar ou liberar o
+            // bloqueio. Sem esta confirmação o evento segue para reprocessamento.
+            const details = subscriptionFields(
+              await createStripeClient(env).subscriptions.retrieve(providerSubscriptionId),
+            );
+            await provisionClient({
+              ...base,
+              stripeSubscriptionId: providerSubscriptionId,
+              status: details.status,
+              billingPeriod: details.billing_period,
+              stripeRecoveryPending: details.stripe_recovery_pending,
+              stripeProductId: details.stripe_product_id,
+              stripePriceId: details.stripe_price_id,
+              currentPeriodStart: details.current_period_start,
+              currentPeriodEnd: details.current_period_end,
+              cancelAtPeriodEnd: details.cancel_at_period_end,
+              cancelledAt: details.cancelled_at,
+            });
+            await releaseCheckoutHold(session, catalogEnv);
+          } else {
+            // Pagamento único mantém registro próprio e não altera recorrência.
+            if (typeof session.id !== "string" || !session.id) {
+              throw new Error("Pagamento único sem identificador de sessão");
             }
+            const startsAt = new Date();
+            await provisionClient({
+              ...base,
+              oneTimeAccess: {
+                checkoutSessionId: session.id,
+                paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
+                startsAt: startsAt.toISOString(),
+                expiresAt: new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+              },
+            });
           }
           break;
         }
+        case "checkout.session.expired":
+          await releaseCheckoutHold(event.data.object, catalogEnv);
+          break;
         case "customer.subscription.created":
         case "customer.subscription.updated": {
           const id = subscriptionReference(event.data.object);
           if (!id) throw new Error("Evento de assinatura sem identificador Stripe");
-          await reconcileSubscription(env, id);
+          await updateSubscriptionFromStripe(await retrieveScopedSubscription(env, id), catalogEnv);
           break;
         }
-        case "customer.subscription.deleted": {
-          const id = subscriptionReference(event.data.object);
-          if (!id) throw new Error("Evento de cancelamento sem identificador Stripe");
-          const { error } = await getSupabase()
-            .from("subscriptions")
-            .update({ status: "cancelled", cancelled_at: now() })
-            .eq("stripe_subscription_id", id)
-            .eq("environment", catalogEnv);
-          if (error) throw new Error(`subscription deletion sync failed: ${error.message}`);
+        case "customer.subscription.deleted":
+          await updateSubscriptionFromStripe({ ...event.data.object, status: "canceled" }, catalogEnv);
           break;
-        }
         case "invoice.paid":
         case "invoice.payment_failed": {
           const id = invoiceSubscriptionId(event.data.object);
-          if (id) await reconcileSubscription(env, id);
+          if (id) await updateSubscriptionFromStripe(await retrieveScopedSubscription(env, id), catalogEnv);
           break;
         }
         case "checkout.session.async_payment_failed":
-          // Uma falha de pagamento avulso não altera assinatura recorrente.
           console.log("checkout não pago:", event.type);
           break;
         default:

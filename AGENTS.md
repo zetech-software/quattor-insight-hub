@@ -19,3 +19,5 @@
 
 - Subscription period, renewal and cancel state come from Stripe (`subscriptionFields` in `payments-webhook`), read at checkout completion and on every `customer.subscription.*` event; never computed locally. Why: renewal is automatic at Stripe and the row must mirror it.
 
+- Migration-owned history and dashboard RPC types extend the generated schema in `src/lib/databaseClient.ts`, reusing the existing authenticated client. Why: regenerated Cloud types can omit these RPCs; never edit generated files to compensate.
+

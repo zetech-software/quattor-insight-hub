@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
+import { databaseClient as supabase } from "@/lib/databaseClient";
 import { adminDashboardStatsSchema, adminDashboardUsageClientsSchema, dashboardPeriods, type DashboardPeriod } from "@/lib/adminDashboardStats";
 import { formatLocalDate } from "@/lib/calculationExport";
 

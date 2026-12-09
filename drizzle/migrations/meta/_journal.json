@@ -99,6 +99,48 @@
       "when": 1796772067725,
       "tag": "0013_calculation_history_pagination",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796814386083,
+      "tag": "0014_calculation_history_pagination",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796820000000,
+      "tag": "0015_staff_invitations_and_tech_read_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796780000000,
+      "tag": "0016_scope_paid_content_by_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796780002000,
+      "tag": "0017_independent_recurring_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796824382881,
+      "tag": "0018_apply_skipped_0016_0017",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796828100000,
+      "tag": "0019_stripe_recovery_reserves_contract_family",
+      "breakpoints": true
     }
   ]
 }

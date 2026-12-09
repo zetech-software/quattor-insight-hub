@@ -32,8 +32,12 @@ function load({ status = "active", cancel = false, stripeError = false, dbError 
           filters[column] = value;
           return { eq(envColumn, envValue) {
             filters[envColumn] = envValue;
-            writes.push({ fields, filters });
-            return { error: dbError ? { message: "banco simulado indisponível" } : null };
+            return { neq(column, value) {
+              assert.equal(column, "status");
+              assert.equal(value, "cancelled");
+              writes.push({ fields, filters });
+              return { error: dbError ? { message: "banco simulado indisponível" } : null };
+            } };
           } };
         } };
       } };
@@ -75,6 +79,7 @@ test("renovação recusada bloqueia o status pago somente no contrato do sandbox
   const h = load({ status: "past_due" });
   assert.equal((await h.end("invoice.payment_failed", invoice)).status, 200);
   assert.equal(h.writes[0].fields.status, "expired");
+  assert.equal(h.writes[0].fields.stripe_recovery_pending, true);
   assert.deepEqual(h.writes[0].filters, { stripe_subscription_id: subscriptionId, environment: "test" });
   assert.equal(h.eventStates.get("evt_demo").status, "processado");
 });
@@ -85,6 +90,7 @@ test("fatura paga recupera o acesso quando a Stripe volta a marcar a assinatura 
   h.change("active");
   assert.equal((await h.end("invoice.paid", invoice, { eventId: "evt_pago" })).status, 200);
   assert.deepEqual(h.writes.map(({ fields }) => fields.status), ["expired", "active"]);
+  assert.equal(h.writes[1].fields.stripe_recovery_pending, false);
 });
 
 test("falha antiga entregue após pagamento não volta a bloquear", async () => {
@@ -97,6 +103,7 @@ test("atualização antiga da assinatura não reabre uma renovação ainda recus
   const h = load({ status: "past_due" });
   await h.end("customer.subscription.updated", { id: subscriptionId, status: "active" });
   assert.equal(h.writes[0].fields.status, "expired");
+  assert.equal(h.writes[0].fields.stripe_recovery_pending, true);
 });
 
 test("cancelamento voluntário conserva período e só finaliza ao terminar a assinatura", async () => {
@@ -107,6 +114,7 @@ test("cancelamento voluntário conserva período e só finaliza ao terminar a as
   assert.equal(h.writes[0].fields.current_period_end, new Date(2e12).toISOString());
   await h.end("customer.subscription.deleted", { id: subscriptionId }, { eventId: "evt_fim" });
   assert.equal(h.writes[1].fields.status, "cancelled");
+  assert.equal(h.writes[1].fields.stripe_recovery_pending, false);
   assert.equal(h.writes[1].filters.environment, "test");
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,9 @@ import { toast } from "@/hooks/use-toast";
 type Period = "mensal" | "anual";
 
 const checkoutMessages = {
+  login_required: "Entre com uma conta de cliente com e-mail confirmado.",
+  client_required: "Use uma conta ativa de cliente para assinar.",
+  contract_exists: "Já existe uma assinatura desta linha ou um pagamento em andamento. Consulte seu Perfil.",
   billing_disabled: "Os pagamentos ainda não estão disponíveis.",
   unavailable: "Tente novamente em alguns instantes.",
 };
@@ -30,6 +33,7 @@ const benefits = [
 ];
 
 const Assinatura = () => {
+  const navigate = useNavigate();
   const { session, role, loading: sessionLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -45,6 +49,10 @@ const Assinatura = () => {
   const checkoutResult = searchParams.get("checkout");
 
   const handleSubscribe = async (plan: PublicPlan) => {
+    if (!isSinglePurchase(plan) && !session) {
+      navigate("/login", { state: { fromCatalog: true } });
+      return;
+    }
     if (starting.current) return;
     starting.current = true;
     setStartingPlan(plan.code);
@@ -234,7 +242,7 @@ const Assinatura = () => {
                         onClick={() => handleSubscribe(plan)}
                       >
                         {startingPlan === plan.code && <Loader2 className="h-4 w-4 animate-spin" />}
-                        {!billingReady ? "Em breve" : price === null ? "Preço indisponível" : isSinglePurchase(plan) ? "Comprar" : "Assinar"}
+                        {!billingReady ? "Em breve" : price === null ? "Preço indisponível" : isSinglePurchase(plan) ? "Comprar" : session ? "Assinar" : "Entrar para assinar"}
                       </Button>
                     </CardContent>
                   </Card>

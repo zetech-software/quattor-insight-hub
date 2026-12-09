@@ -13,3 +13,8 @@ A atualização é limitada ao mesmo identificador de contrato e ambiente. Compr
 - Conferir que não há cobrança, segredo ou evento Live nos testes. Manter a venda desativada até esta verificação integrada.
 
 Verificação local em Node 24: `node --test tests/stripe-renewal.test.mjs`. A suíte usa respostas sintéticas para Stripe e banco; não substitui assinatura real do webhook ou teste de acesso no Supabase isolado.
+
+## Ordem da entrega e checagem do contrato
+- Aplicar migration 0019 antes de implantar a nova versão de `payments-webhook`, `provision-client` e `cancel-subscription`. Regenerar tipos pelo Lovable; não editar o arquivo gerado à mão.
+- Após uma recusa, o cliente perde o acesso pago; a família continua reservada enquanto o contrato antigo for recuperável. Testar que a recusa bloqueia uma nova sessão da mesma família, a recuperação reativa o acesso e a baixa definitiva libera uma nova contratação.
+- Antes de publicar, reconciliar contratos existentes por ID/ambiente; não rodar teste de cobrança no banco publicado.

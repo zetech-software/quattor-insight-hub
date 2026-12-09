@@ -14,7 +14,7 @@ const DefinirSenha = () => {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
-  const { session, role, refreshProfile, signOut } = useAuth();
+  const { session, refreshProfile, signOut } = useAuth();
   const navigate = useNavigate();
 
   const handleExpiredSession = async () => {
@@ -71,10 +71,10 @@ const DefinirSenha = () => {
       });
       return;
     }
-    await refreshProfile();
+    const newRole = await refreshProfile();
     setLoading(false);
     toast({ title: "Senha definida com sucesso!" });
-    navigate(role === "admin" ? "/admin" : "/", { replace: true });
+    navigate(newRole && newRole !== "client" ? "/admin" : "/", { replace: true });
   };
 
   const handleSignOut = async () => {
