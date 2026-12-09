@@ -68,6 +68,7 @@ Deno.serve(async (req) => {
       const { data, error } = await adminClient.rpc("is_pending_staff_invitation", { _user_id: body.userId });
       if (error) return json({ error: "Não foi possível verificar a conta." }, 500);
       if (data === true) return json({ error: "A conta ainda precisa concluir o primeiro acesso." }, 409);
+    }
 
     if (isTech) {
       const { data: profile } = await adminClient.from("profiles")

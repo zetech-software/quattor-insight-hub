@@ -127,6 +127,13 @@
       "when": 1796780002000,
       "tag": "0017_independent_recurring_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796824382881,
+      "tag": "0018_apply_skipped_0016_0017",
+      "breakpoints": true
     }
   ]
 }
