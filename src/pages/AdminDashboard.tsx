@@ -1,227 +1,217 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, AlertCircle, Calculator, CreditCard, Loader2, TrendingUp, Users } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { AppLayout } from "@/components/AppLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Calculator, TrendingUp, CreditCard, Activity, Loader2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid } from "recharts";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { adminDashboardStatsSchema, dashboardPeriods, type DashboardPeriod } from "@/lib/adminDashboardStats";
 import { formatLocalDate } from "@/lib/calculationExport";
 
-interface DashboardStats {
-  totalClients: number;
-  activeClients: number;
-  inactiveClients: number;
-  totalCalcs: number;
-  activeSubs: number;
-  trialSubs: number;
-  recentCalcs: {
-    client: string;
-    data: string;
-    situacao: string | null;
-    created_at: string;
-  }[];
-  weeklyData: { week: string; count: number }[];
-}
+const chartConfig = {
+  count: { label: "Conferências", color: "hsl(var(--primary))" },
+};
+
+const numberFormat = new Intl.NumberFormat("pt-BR");
+const dateTimeFormat = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
 
 const AdminDashboard = () => {
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const [period, setPeriod] = useState<DashboardPeriod>(30);
+  const query = useQuery({
+    queryKey: ["admin-dashboard-stats", user?.id, period],
+    enabled: !!user?.id,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.rpc("admin_dashboard_stats", { _days: period }).abortSignal(signal);
+      if (error) throw error;
+      // A partial or malformed response should never be presented as zeros.
+      return adminDashboardStatsSchema.parse(data);
+    },
+  });
+  const stats = query.data;
 
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const loadStats = async () => {
-    const [profilesRes, calcsRes, subsRes, rolesRes, recentRes] = await Promise.all([
-      supabase.from("profiles").select("user_id, is_active, full_name, company_name"),
-      supabase.from("calculations").select("user_id, created_at"),
-      supabase.from("subscriptions").select("user_id, status"),
-      supabase.from("user_roles").select("user_id, role"),
-      supabase
-        .from("calculations")
-        .select("user_id, data, situacao, created_at")
-        .order("created_at", { ascending: false })
-        .limit(8),
-    ]);
-
-    // Contas de equipe (dono, gestão e suporte) não entram nas contagens de clientes.
-    const staffIds = new Set(
-      (rolesRes.data || [])
-        .filter((r) => r.role === "admin" || r.role === "manager" || r.role === "support")
-        .map((r) => r.user_id)
-    );
-
-    const clientProfiles = (profilesRes.data || []).filter((p) => !staffIds.has(p.user_id));
-    const activeClients = clientProfiles.filter((p) => p.is_active).length;
-    const inactiveClients = clientProfiles.filter((p) => !p.is_active).length;
-
-    const subs = (subsRes.data || []).filter((s) => !staffIds.has(s.user_id));
-    const activeSubs = subs.filter((s) => s.status === "active").length;
-    const trialSubs = subs.filter((s) => s.status === "trial").length;
-
-    const allCalcs = calcsRes.data || [];
-
-    // Build weekly data for last 8 weeks
-    const weeklyData: { week: string; count: number }[] = [];
-    const now = new Date();
-    for (let i = 7; i >= 0; i--) {
-      const weekStart = new Date(now);
-      weekStart.setDate(now.getDate() - i * 7);
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 7);
-
-      const count = allCalcs.filter((c) => {
-        const d = new Date(c.created_at);
-        return d >= weekStart && d < weekEnd;
-      }).length;
-
-      const label = `${weekStart.getDate().toString().padStart(2, "0")}/${(weekStart.getMonth() + 1).toString().padStart(2, "0")}`;
-      weeklyData.push({ week: label, count });
-    }
-
-    // Map user_ids to names for recent activity
-    const profileMap = new Map(
-      (profilesRes.data || []).map((p) => [p.user_id, p.company_name || p.full_name || "—"])
-    );
-
-    const recentCalcs = (recentRes.data || []).map((c) => ({
-      client: profileMap.get(c.user_id) || "—",
-      data: c.data,
-      situacao: c.situacao,
-      created_at: c.created_at,
-    }));
-
-    setStats({
-      totalClients: clientProfiles.length,
-      activeClients,
-      inactiveClients,
-      totalCalcs: allCalcs.length,
-      activeSubs,
-      trialSubs,
-      recentCalcs,
-      weeklyData,
-    });
-    setLoading(false);
-  };
-
-  const timeAgo = (dateStr: string) => {
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "agora";
-    if (mins < 60) return `há ${mins} min`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `há ${hours}h`;
-    const days = Math.floor(hours / 24);
-    return `há ${days}d`;
-  };
-
-  if (loading) {
-    return (
-      <AppLayout>
-        <div className="flex justify-center py-24">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </div>
-      </AppLayout>
-    );
-  }
-
-  if (!stats) return null;
-
-  const statCards = [
-    { title: "Clientes Ativos", value: stats.activeClients, icon: Users, color: "text-green-600" },
-    { title: "Clientes Inativos", value: stats.inactiveClients, icon: Users, color: "text-muted-foreground" },
-    { title: "Cálculos Realizados", value: stats.totalCalcs, icon: Calculator, color: "text-primary" },
-    { title: "Assinaturas", value: `${stats.activeSubs} ativas / ${stats.trialSubs} trial`, icon: CreditCard, color: "text-blue-600", isText: true },
-  ];
-
-  const chartConfig = {
-    count: { label: "Cálculos", color: "hsl(var(--primary))" },
-  };
+  const statCards = stats ? [
+    {
+      title: "Contas de cliente habilitadas",
+      value: stats.enabledClients,
+      note: `${numberFormat.format(stats.disabledClients)} desabilitadas no total de contas`,
+      icon: Users,
+      color: "text-green-600",
+    },
+    {
+      title: "Clientes com acesso comercial vigente",
+      value: stats.commercialClients,
+      note: "Posição atual em produção; não é saldo recebido",
+      icon: CreditCard,
+      color: "text-blue-600",
+    },
+    {
+      title: "Clientes que fizeram conferências",
+      value: stats.clientsWithUsage,
+      note: "Contas distintas no período selecionado",
+      icon: Activity,
+      color: "text-primary",
+    },
+    {
+      title: "Conferências no período",
+      value: stats.calculationsInPeriod,
+      note: "Pela data do registro, horário de Brasília",
+      icon: Calculator,
+      color: "text-primary",
+    },
+  ] : [];
 
   return (
     <AppLayout>
       <div className="max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold font-heading">Dashboard Administrativo</h1>
-          <p className="text-muted-foreground text-sm mt-1">Visão geral do sistema Qu4ttuor</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold font-heading">Painel dos Sócios</h1>
+            <p className="text-muted-foreground text-sm mt-1">Uso da plataforma e visão comercial da Qu4ttuor</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium" htmlFor="dashboard-period">Período de uso</label>
+            <select
+              id="dashboard-period"
+              className="rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={period}
+              onChange={(event) => {
+                const selected = Number(event.target.value);
+                const nextPeriod = dashboardPeriods.find((option) => option === selected);
+                if (nextPeriod !== undefined) setPeriod(nextPeriod);
+              }}
+            >
+              {dashboardPeriods.map((days) => <option key={days} value={days}>Últimos {days} dias</option>)}
+            </select>
+          </div>
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((stat) => (
-            <Card key={stat.title}>
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <stat.icon className={`h-5 w-5 ${stat.color}`} />
-                </div>
-                <p className="text-2xl font-bold font-heading">
-                  {"isText" in stat ? stat.value : stat.value.toLocaleString("pt-BR")}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">{stat.title}</p>
+        {query.isPending ? (
+          <div role="status" className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            Carregando indicadores…
+          </div>
+        ) : query.isError || !stats ? (
+          <Card>
+            <CardContent className="space-y-3 p-6">
+              <p role="alert" className="flex items-center gap-2 font-medium">
+                <AlertCircle className="h-4 w-4 text-destructive" aria-hidden="true" />
+                Não foi possível carregar os indicadores.
+              </p>
+              <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                {query.isFetching ? "Carregando…" : "Tentar novamente"}
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {statCards.map((stat) => (
+                <Card key={stat.title}>
+                  <CardContent className="p-5">
+                    <stat.icon className={`mb-3 h-5 w-5 ${stat.color}`} aria-hidden="true" />
+                    <p className="font-heading text-2xl font-bold">{numberFormat.format(stat.value)}</p>
+                    <p className="mt-1 text-sm font-medium">{stat.title}</p>
+                    <p className="text-xs text-muted-foreground">{stat.note}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base font-heading">
+                  <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Clientes por plano ou produto
+                </CardTitle>
+                <CardDescription>
+                  Assinaturas e compras avulsas com acesso vigente em produção. Um cliente pode aparecer em mais de um produto.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {stats.accessByPlan.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nenhum acesso comercial vigente.</p>
+                ) : (
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {stats.accessByPlan.map((plan) => (
+                      <div key={plan.code} className="flex items-start justify-between gap-3 rounded-md border px-4 py-3">
+                        <dt className="text-sm font-medium">{plan.label}</dt>
+                        <dd className="font-semibold tabular-nums">{numberFormat.format(plan.clients)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </CardContent>
             </Card>
-          ))}
-        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Weekly Chart */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-heading flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" />
-                Cálculos por Semana
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {stats.weeklyData.some((d) => d.count > 0) ? (
-                <ChartContainer config={chartConfig} className="h-64 w-full">
-                  <BarChart data={stats.weeklyData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="week" tickLine={false} axisLine={false} fontSize={12} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={12} allowDecimals={false} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-              ) : (
-                <div className="h-64 flex items-center justify-center text-center px-4 text-muted-foreground text-sm">
-                  {stats.totalCalcs > 0
-                    ? "Não houve cálculos nas últimas 8 semanas."
-                    : "Sem dados de cálculos ainda"}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base font-heading">
+                    <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
+                    {period === 7 ? "Conferências por dia" : "Conferências em blocos de 7 dias"}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {stats.calculationsInPeriod > 0 ? (
+                    <ChartContainer config={chartConfig} className="h-64 w-full">
+                      <BarChart data={stats.series.map((row) => ({
+                        ...row,
+                        label: formatLocalDate(row.startDate).slice(0, 5),
+                      }))}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
+                        <YAxis tickLine={false} axisLine={false} fontSize={12} allowDecimals={false} />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ChartContainer>
+                  ) : (
+                    <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma conferência registrada neste período.</p>
+                  )}
+                </CardContent>
+              </Card>
 
-          {/* Recent Activity */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-heading flex items-center gap-2">
-                <Activity className="h-4 w-4 text-primary" />
-                Cálculos Recentes
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {stats.recentCalcs.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">Nenhum cálculo registrado.</p>
-              ) : (
-                <div className="space-y-3">
-                  {stats.recentCalcs.map((item, i) => (
-                    <div key={i} className="flex items-center justify-between py-2 border-b last:border-0">
-                      <div>
-                        <p className="text-sm font-medium">{item.client}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {item.situacao || "Cálculo realizado"} — {formatLocalDate(item.data)}
-                        </p>
-                      </div>
-                      <span className="text-xs text-muted-foreground whitespace-nowrap">{timeAgo(item.created_at)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base font-heading">
+                    <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Conferências recentes
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {stats.recentCalculations.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma atividade de cliente neste período.</p>
+                  ) : (
+                    <ul className="space-y-3">
+                      {stats.recentCalculations.map((item) => (
+                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 last:border-0">
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-medium">{item.client}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {item.status || "Conferência registrada"} · {formatLocalDate(item.date)}
+                            </p>
+                          </div>
+                          <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>
+                            {dateTimeFormat.format(new Date(item.createdAt))}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        )}
       </div>
     </AppLayout>
   );

@@ -657,6 +657,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_dashboard_stats: { Args: { _days: number }; Returns: Json }
       clear_must_change_password: {
         Args: Record<PropertyKey, never>
         Returns: undefined
