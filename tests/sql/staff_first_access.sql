@@ -33,14 +33,15 @@ CREATE POLICY calculations_all ON public.calculations TO authenticated USING (tr
 CREATE POLICY regina_all ON public.regina_interactions TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY subscriptions_all ON public.subscriptions TO authenticated USING (true) WITH CHECK (true);
 
-\ir ../../drizzle/migrations/0011_staff_invitations_and_tech_read_only.sql
+\ir ../../drizzle/migrations/0015_staff_invitations_and_tech_read_only.sql
 
 BEGIN;
 INSERT INTO auth.users VALUES
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test', now(), 'synthetic-owner', '{}'),
   ('00000000-0000-4000-8000-000000000002', 'new-tech@example.test', now(), 'synthetic-initial', '{"qu4_staff_invitation_nonce":"00000000-0000-4000-8000-000000000002"}'),
   ('00000000-0000-4000-8000-000000000003', 'old-client@example.test', now(), 'synthetic-client', '{}'),
-  ('00000000-0000-4000-8000-000000000004', 'new-owner@example.test', now(), 'synthetic-initial', '{"qu4_staff_invitation_nonce":"00000000-0000-4000-8000-000000000004"}');
+  ('00000000-0000-4000-8000-000000000004', 'new-owner@example.test', now(), 'synthetic-initial', '{"qu4_staff_invitation_nonce":"00000000-0000-4000-8000-000000000004"}'),
+  ('00000000-0000-4000-8000-000000000005', 'new-client@example.test', now(), 'synthetic-initial', '{"qu4_staff_invitation_nonce":"00000000-0000-4000-8000-000000000005"}');
 INSERT INTO public.profiles (user_id) SELECT id FROM auth.users;
 INSERT INTO public.user_roles VALUES
  ('00000000-0000-4000-8000-000000000001', 'admin'), ('00000000-0000-4000-8000-000000000003', 'client');
@@ -65,6 +66,7 @@ END $$;
 SET LOCAL ROLE service_role;
 SELECT public.register_staff_invitation('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'new-tech@example.test','Equipe Técnica','tech','00000000-0000-4000-8000-000000000002');
 SELECT public.register_staff_invitation('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', 'new-owner@example.test','Novo Sócio','admin','00000000-0000-4000-8000-000000000004');
+SELECT public.register_staff_invitation('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000005', 'new-client@example.test','Cliente','client','00000000-0000-4000-8000-000000000005');
 RESET ROLE;
 
 SET LOCAL ROLE authenticated;
@@ -84,7 +86,7 @@ END $$;
 RESET ROLE;
 
 UPDATE auth.users SET encrypted_password = 'synthetic-changed' WHERE id IN (
- '00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000004'
+ '00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000005'
 );
 SET LOCAL ROLE authenticated;
 SELECT public.clear_must_change_password();
@@ -123,6 +125,33 @@ BEGIN
     RAISE EXCEPTION 'Owner did not receive the independent admin role';
   END IF;
 END $$;
+
+-- Cliente: nenhum perfil antes da troca (conferido acima para a conta pendente);
+-- depois dela recebe apenas o perfil de cliente, sem leitura do painel interno
+-- e sem assinatura ou produto pago criado pelo preparo do acesso.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',true);
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = auth.uid()) THEN
+    RAISE EXCEPTION 'Client obtained a role before activation';
+  END IF;
+END $$;
+SELECT public.clear_must_change_password();
+DO $$
+BEGIN
+  IF (SELECT array_agg(role::text) FROM public.user_roles WHERE user_id = auth.uid()) IS DISTINCT FROM ARRAY['client']
+    OR public.has_staff_read_access(auth.uid()) THEN
+    RAISE EXCEPTION 'Client must receive only the client role, without panel access';
+  END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.subscriptions WHERE user_id = '00000000-0000-4000-8000-000000000005') THEN
+    RAISE EXCEPTION 'Preparing a client login created a subscription';
+  END IF;
+END $$;
+SET LOCAL ROLE authenticated;
 RESET ROLE;
 
 DO $$

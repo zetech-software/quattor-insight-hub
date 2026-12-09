@@ -83,7 +83,35 @@
       "idx": 11,
       "version": "7",
       "when": 1796772067723,
-      "tag": "0011_staff_invitations_and_tech_read_only",
+      "tag": "0011_admin_dashboard_aggregates",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796772067724,
+      "tag": "0012_admin_dashboard_usage_drilldown",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796772067725,
+      "tag": "0013_calculation_history_pagination",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796814386083,
+      "tag": "0014_calculation_history_pagination",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796820000000,
+      "tag": "0015_staff_invitations_and_tech_read_only",
       "breakpoints": true
     }
   ]
