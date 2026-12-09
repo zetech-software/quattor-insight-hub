@@ -189,7 +189,7 @@ it("webhook com cobrança desligada não provisiona acesso", async () => {
   expect(provisionClient).not.toHaveBeenCalled();
 });
 describe("provisionClient com pagamento único", () => {
-  function load(existingSubscription: { id: string } | null) {
+  function load(existingSubscription: { id: string } | null, pending = false) {
     const writes: Array<{ table: string; op: string; row?: Record<string, unknown>; options?: unknown }> = [];
     const from = (table: string) => ({
       select: () => ({ eq: () => table === "user_roles"
@@ -199,7 +199,7 @@ describe("provisionClient com pagamento único", () => {
       insert: async (row: Record<string, unknown>) => { writes.push({ table, op: "insert", row }); return { error: null }; },
       update: (row: Record<string, unknown>) => ({ eq: async () => { writes.push({ table, op: "update", row }); return { error: null }; } }),
     });
-    const client = { from, auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
+    const client = { from, rpc: async () => ({ data: pending, error: null }), auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
     const output = ts.transpileModule(readFileSync("supabase/functions/_shared/provisionClient.ts", "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
@@ -215,6 +215,12 @@ describe("provisionClient com pagamento único", () => {
     email: "cliente@example.test", planCode: "minicurso_modulo", environment: "test" as const,
     oneTimeAccess: { checkoutSessionId: "cs_1", paymentIntentId: "pi_1", startsAt: "2026-12-08T15:26:45.000Z", expiresAt: "2027-01-07T15:26:45.000Z" },
   };
+
+  it("não muda o papel de um acesso manual pendente depois de um pagamento", async () => {
+    const { provisionClient, writes } = load(null, true);
+    await expect(provisionClient(oneTime)).rejects.toMatchObject({ code: "INTERNAL_ACCOUNT" });
+    expect(writes).toHaveLength(0);
+  });
 
   it("grava registro separado e não toca na assinatura recorrente ativa", async () => {
     const { provisionClient, writes } = load({ id: "sub-row" });

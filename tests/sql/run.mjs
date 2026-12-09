@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
 
-const suites = ["admin_dashboard_aggregates.sql", "calculation_history_pagination.sql"];
+const suites = ["admin_dashboard_aggregates.sql", "calculation_history_pagination.sql", "staff_first_access.sql"];
 
 for (const suite of suites) {
   const file = new URL(suite, import.meta.url);

@@ -18,7 +18,7 @@ const Login = () => {
 
   if (loading) return null;
   if (session) {
-    return <Navigate to={role === "admin" ? "/admin" : "/"} replace />;
+    return <Navigate to={role && ["admin", "manager", "support", "tech"].includes(role) ? "/admin" : "/"} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {

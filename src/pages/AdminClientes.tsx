@@ -14,6 +14,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { ClientDetailSheet, type ClientDetailTarget } from "@/components/admin/ClientDetailSheet";
 
+import { StaffInviteDialog } from "@/components/admin/StaffInviteDialog";
+
 type ClientRow = ClientDetailTarget;
 
 const AdminClientes = () => {
@@ -63,13 +65,21 @@ const AdminClientes = () => {
       .select("user_id");
 
     // Get roles to filter out staff accounts (admin/gestão/suporte)
-    const { data: roles } = await supabase
+    const { data: roles, error: rolesError } = await supabase
       .from("user_roles")
       .select("user_id, role");
 
+    if (rolesError) {
+      setClients([]);
+      setDetailClient(null);
+      setLoading(false);
+      toast({ title: "Não foi possível identificar os clientes", variant: "destructive" });
+      return;
+    }
+    const clientIds = new Set((roles ?? []).filter((r) => r.role === "client").map((r) => r.user_id));
     const adminIds = new Set(
       (roles || [])
-        .filter(r => r.role === "admin" || r.role === "manager" || r.role === "support")
+        .filter(r => r.role !== "client")
         .map(r => r.user_id)
     );
 
@@ -82,7 +92,7 @@ const AdminClientes = () => {
     });
 
     const clientRows: ClientRow[] = (profiles || [])
-      .filter(p => !adminIds.has(p.user_id))
+      .filter(p => clientIds.has(p.user_id) && !adminIds.has(p.user_id))
       .map(p => {
         const sub = subsMap.get(p.user_id);
         return {
@@ -201,6 +211,8 @@ const AdminClientes = () => {
             </p>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+          {role === "admin" && <StaffInviteDialog />}
           {canManageClients && (
           <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
 
@@ -238,6 +250,7 @@ const AdminClientes = () => {
             </DialogContent>
           </Dialog>
           )}
+          </div>
 
         </div>
 
