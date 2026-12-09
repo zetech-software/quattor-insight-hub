@@ -16,6 +16,7 @@ export interface ProvisionInput {
   currentPeriodEnd?: string | null;
   status?: "active" | "trial" | "expired" | "cancelled";
   cancelAtPeriodEnd?: boolean;
+  stripeRecoveryPending?: boolean;
   cancelledAt?: string | null;
   /**
    * Pagamento único (acesso avulso por prazo fixo). Quando presente, o acesso é
@@ -176,6 +177,7 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     current_period_start: input.currentPeriodStart ?? null,
     current_period_end: input.currentPeriodEnd ?? null,
     cancel_at_period_end: input.cancelAtPeriodEnd === true,
+    stripe_recovery_pending: input.stripeRecoveryPending === true,
     cancelled_at: input.cancelledAt ?? null,
   };
 

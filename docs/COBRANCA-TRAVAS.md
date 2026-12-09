@@ -1,35 +1,23 @@
-# Cobrança — travas de liberação
+# Cobrança: travas de liberação
 
-A cobrança está tecnicamente preparada, mas **desativada** até a homologação
-comercial. Hoje ela depende de **duas liberações independentes**:
+A configuração do código não comprova a situação dos segredos no Lovable ou da conta na Stripe. Não assumir que o modo real está ativo ou inativo olhando apenas o catálogo.
 
-1. **`BILLING_ENABLED`** — segredo de ambiente das funções de pagamento.
-   Precisa estar definido como `"true"`.
-2. **Trava de homologação no código** — constante `BILLING_HOMOLOGATED` em
-   `supabase/functions/_shared/stripe.ts`. Precisa estar `true`.
+## Controle geral
 
-`isBillingEnabled()` só devolve `true` quando **as duas** estão ligadas.
-Enquanto qualquer uma estiver desligada:
+`isBillingEnabled()` exige a constante `BILLING_HOMOLOGATED` e a configuração `BILLING_ENABLED`. Não use esse controle geral para pausar só novas vendas: ele também afeta a execução do webhook e o provisionamento de contratos existentes.
 
-- `create-checkout` recusa a criação de checkout (nenhuma cobrança é possível);
-- `provision-client` recusa o provisionamento automático de cliente;
-- `payments-webhook` continua validando assinatura e registrando os eventos em
-  `payment_events`, porém **sem criar conta nem liberar assinatura**;
-- `/assinatura` permanece acessível em modo informativo (`billingReady: false`,
-  botão "Assinatura em breve", sem pagamento).
+## Novos checkouts
 
-## Estado atual
+- Sandbox: controle geral habilitado e chave de servidor Stripe de teste.
+- Live: controle geral habilitado, chave de servidor Stripe Live e `BILLING_LIVE_CHECKOUT_ENABLED=true`.
+- Durante homologação, deixe a configuração específica de Live ausente ou desligada. O catálogo de produção continua visível, mas fica indisponível para compra quando as novas funções estiverem implantadas.
+- A trava só impede novas sessões pelo app. Ela não invalida sessões já abertas, não desliga webhooks e não cancela renovações ou contratos. Reconcilie as sessões abertas antes de liberar as vendas.
+- A verificação do formato da chave não comprova aceitação ou permissões na Stripe.
 
-- `BILLING_ENABLED`: ligado (`true`) — o segredo foi mantido, nada foi removido.
-- `BILLING_HOMOLOGATED`: **ligado (`true`)** desde 08/12/2026, autorizado pelo dono só para
-  homologação em sandbox. Sem planos de produção nem chave Live, não há cobrança real.
+## Validação
 
-## Ao entrar na homologação comercial
+Execute `node --test tests/stripe-checkout-guard.test.mjs` (Node 24). Depois confira catálogo, checkout e avisos da Stripe em ambiente isolado com os produtos já cadastrados no catálogo de teste. Não mova os preços Live, não crie planos duplicados e não coloque chaves em conversa ou commit.
 
-Antes de qualquer teste de cobrança, **revisar as duas travas**:
+## Reserva de assinatura após erro de checkout
 
-1. Conferir o valor de `BILLING_ENABLED`.
-2. Conferir `BILLING_HOMOLOGATED` em `supabase/functions/_shared/stripe.ts` e
-   reimplantar as funções de pagamento após qualquer mudança
-   (`create-checkout`, `payments-webhook`, `provision-client`, `public-plans`).
-3. Só então cadastrar planos com preço e executar os testes em ambiente de teste.
+Rejeição explícita de parâmetro ausente ou desconhecido, antes da execução da Stripe, libera somente a reserva daquela conta e ambiente. Timeout, conflito, erro do provedor e respostas sem confirmação de sessão não liberam a reserva. Antes de liberar manualmente, reconcilie usando o identificador da reserva, a chave de idempotência original e os registros da Stripe. Nunca use só a idade da reserva para decidir. Ver [idempotência na Stripe](https://docs.stripe.com/api/idempotent_requests).

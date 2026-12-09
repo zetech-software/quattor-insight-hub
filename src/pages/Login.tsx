@@ -11,12 +11,13 @@ import { supabase } from "@/integrations/supabase/client";
 
 const Login = () => {
   const { session, role, loading } = useAuth();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
+  const afterPurchase = new URLSearchParams(search).get("acesso") === "compra";
   const fromCatalog = state?.fromCatalog === true;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotMode, setForgotMode] = useState(afterPurchase);
 
   if (loading) return null;
   if (session) {
@@ -83,7 +84,9 @@ const Login = () => {
             </CardTitle>
             <CardDescription>
               {forgotMode
-                ? "Informe seu email para receber o link de redefinição"
+                ? afterPurchase
+                  ? "Use o mesmo e-mail informado no pagamento. Se a compra foi confirmada e você não receber o link, fale com a Qu4ttuor com o comprovante em mãos."
+                  : "Informe seu email para receber o link de redefinição"
                 : fromCatalog
                   ? "Entre na sua conta para assinar. Se você ainda não tem acesso, fale com a Qu4ttuor para receber um convite."
                   : "Insira suas credenciais para acessar o sistema"}

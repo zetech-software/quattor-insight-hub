@@ -17,6 +17,7 @@ CREATE UNIQUE INDEX subscriptions_stripe_subscription_id_key
   ON public.subscriptions (stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;
 
 \ir ../../drizzle/migrations/0017_independent_recurring_contracts.sql
+\ir ../../drizzle/migrations/0019_stripe_recovery_reserves_contract_family.sql
 
 BEGIN;
 
@@ -57,6 +58,23 @@ BEGIN
     RAISE EXCEPTION 'Permitiu duas assinaturas Diesel ativas na mesma conta e ambiente';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
+
+  UPDATE public.subscriptions SET status = 'expired', stripe_recovery_pending = true
+    WHERE user_id = customer_id AND stripe_subscription_id = 'sub_diesel' AND environment = 'production';
+  IF public.reserve_recurring_checkout(customer_id, 'production', 'diesel_31_100_mensal') IS NOT NULL THEN
+    RAISE EXCEPTION 'Recusa com possível recuperação abriu um segundo Checkout Diesel';
+  END IF;
+  BEGIN
+    INSERT INTO public.subscriptions (user_id, environment, stripe_subscription_id, plan_code, status)
+    VALUES (customer_id, 'production', 'sub_diesel_nova', 'diesel_31_100_anual', 'active');
+    RAISE EXCEPTION 'Índice permitiu um contrato novo com uma recuperação pendente';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  UPDATE public.subscriptions SET status = 'active', stripe_recovery_pending = false
+    WHERE user_id = customer_id AND stripe_subscription_id = 'sub_diesel' AND environment = 'production';
+  IF public.reserve_recurring_checkout(customer_id, 'production', 'diesel_31_100_mensal') IS NOT NULL THEN
+    RAISE EXCEPTION 'Contrato recuperado deixou outra contratação passar';
+  END IF;
 
   UPDATE public.subscriptions SET status = 'cancelled'
     WHERE user_id = customer_id AND stripe_subscription_id = 'sub_diesel' AND environment = 'production';

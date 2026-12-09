@@ -57,7 +57,7 @@ function checkout(paymentMode: string, enabled = true, session: unknown = { url:
     createClient: () => client,
     catalogEnvironment: () => "test",
     createStripeClient: () => ({ checkout: { sessions: { create } } }),
-    isBillingEnabled: () => enabled,
+    isBillingEnabled: () => enabled, isCheckoutEnabled: () => enabled, checkoutReturnUrl: () => "https://sandbox.example.test/assinatura",
     corsHeaders: {},
   });
   return { handler, create, select, rpc: client.rpc };
@@ -79,7 +79,7 @@ function webhook(eventType: string, subscription: unknown, enabled = true) {
       update: () => ({ eq: async () => ({ error: null }) }),
     }) }),
     catalogEnvironment: () => "test",
-    isBillingEnabled: () => enabled,
+    isBillingEnabled: () => enabled, isCheckoutEnabled: () => enabled, checkoutReturnUrl: () => "https://sandbox.example.test/assinatura",
     verifyWebhook: async () => ({
       id: "evt_test", type: eventType, livemode: false,
       data: { object: {
@@ -119,7 +119,7 @@ describe("Checkout por modalidade do catálogo", () => {
     const handler = loadHandler("supabase/functions/create-checkout/index.ts", {
       createClient: () => checkoutClient(query), corsHeaders: {},
       catalogEnvironment: (env: string) => env === "live" ? "production" : "test",
-      createStripeClient: client, isBillingEnabled: () => true,
+      createStripeClient: client, isBillingEnabled: () => true, isCheckoutEnabled: () => true, checkoutReturnUrl: () => "https://sandbox.example.test/assinatura",
     });
     const response = await handler(new Request("https://example.test/checkout", { method: "POST", headers: { Authorization: "Bearer cliente-simulado" }, body: JSON.stringify({ planCode: "news_mensal", environment }) }));
     expect(response.status).toBe(200);
@@ -191,8 +191,8 @@ describe("Checkout por modalidade do catálogo", () => {
     const response = await handler(checkoutRequest());
     expect(await response.json()).toEqual({ url: "https://checkout.stripe.com/c/pay/simulado" });
     const params = create.mock.calls[0][0];
-    expect(params.success_url).toBe("https://quattor-insight-hub.lovable.app/assinatura?checkout=sucesso");
-    expect(params.cancel_url).toBe("https://quattor-insight-hub.lovable.app/assinatura?checkout=cancelado");
+    expect(params.success_url).toBe("https://sandbox.example.test/assinatura?checkout=sucesso");
+    expect(params.cancel_url).toBe("https://sandbox.example.test/assinatura?checkout=cancelado");
     expect(params).not.toHaveProperty("ui_mode");
     expect(params).not.toHaveProperty("return_url");
   });

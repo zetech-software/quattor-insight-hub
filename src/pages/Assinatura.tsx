@@ -117,15 +117,20 @@ const Assinatura = () => {
               <CardDescription>
                 {isClient
                   ? "A liberação é feita após a confirmação da Stripe. Consulte seu Perfil ou Meus conteúdos."
-                  : "O retorno do checkout ainda não confirma a compra. Se você não tiver acesso à sua conta, fale com a Qu4ttuor e tenha o comprovante em mãos."}
+                  : "O retorno do checkout ainda não confirma a compra. Depois da confirmação, entre com o e-mail usado no pagamento. Se ainda não tiver senha, use a opção abaixo."}
               </CardDescription>
             </CardHeader>
-            {isClient && (
+            {isClient ? (
               <CardContent className="flex flex-wrap gap-2">
                 <Button asChild variant="outline"><Link to="/perfil">Ver Perfil</Link></Button>
                 <Button asChild variant="outline"><Link to="/conteudos">Meus conteúdos</Link></Button>
               </CardContent>
-            )}
+            ) : !session && !sessionLoading ? (
+              <CardContent className="flex flex-wrap gap-2">
+                <Button asChild><Link to="/login?acesso=compra">Ainda não tenho senha</Link></Button>
+                <Button asChild variant="outline"><Link to="/login">Já tenho uma conta</Link></Button>
+              </CardContent>
+            ) : null}
           </Card>
         )}
         {checkoutResult === "cancelado" && (
