@@ -21,6 +21,12 @@ import { LEGAL_DISCLAIMER } from "@/lib/legalDisclaimer";
 const NUMERIC_FIELDS = ["volumeNF", "pesoLiquido", "massaEspecifica20NF", "temperaturaAmostra", "densidadeAmostra", "temperaturaCT", "situacaoSeta"] as const;
 
 const VOLUME_NF_MAX = 60000;
+const volumeFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const differenceFormat = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero",
+});
 
 function validateVolumeNF(value: string): string | null {
   if (!value || value.trim() === "") return null;
@@ -191,7 +197,7 @@ const Index = () => {
 
   /** Monta o cálculo atual (ainda não salvo) no formato das exportações. */
   const buildExportable = (): ExportableCalculation | null => {
-    if (!results) return null;
+    if (!results || hasValidationErrors) return null;
     return {
       data: inputs.data,
       numero_nf: inputs.numeroNF || null,
@@ -291,18 +297,18 @@ const Index = () => {
                     <Input placeholder="Ex: Paulínia" value={rawInputs.municipioBase} onChange={(e) => updateField("municipioBase", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Volume NF (Litros)</Label>
-                    <Input type="number" step="any" min={0} max={VOLUME_NF_MAX} value={rawInputs.volumeNF} onChange={(e) => updateField("volumeNF", e.target.value)} className={volumeNFError ? "border-destructive focus-visible:ring-destructive" : ""} />
+                    <Label htmlFor="diesel-volumeNF" className="text-xs">Volume NF (Litros)</Label>
+                    <Input id="diesel-volumeNF" type="number" step="any" min={0} max={VOLUME_NF_MAX} value={rawInputs.volumeNF} onChange={(e) => updateField("volumeNF", e.target.value)} className={volumeNFError ? "border-destructive focus-visible:ring-destructive" : ""} />
                     {volumeNFError && <p className="text-[11px] text-destructive">{volumeNFError}</p>}
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Peso Líquido (kg)</Label>
-                    <Input type="number" step="any" value={rawInputs.pesoLiquido} onChange={(e) => updateField("pesoLiquido", e.target.value)} />
+                    <Label htmlFor="diesel-pesoLiquido" className="text-xs">Peso Líquido (kg)</Label>
+                    <Input id="diesel-pesoLiquido" type="number" step="any" value={rawInputs.pesoLiquido} onChange={(e) => updateField("pesoLiquido", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Massa Específica a 20°C</Label>
+                    <Label htmlFor="diesel-massaEspecifica20NF" className="text-xs">Massa Específica a 20°C</Label>
                     <div className="flex gap-1">
-                      <Input type="number" step="any" value={rawInputs.massaEspecifica20NF} onChange={(e) => updateField("massaEspecifica20NF", e.target.value)} className={`flex-1 ${massaError ? "border-destructive focus-visible:ring-destructive" : ""}`} />
+                      <Input id="diesel-massaEspecifica20NF" type="number" step="any" value={rawInputs.massaEspecifica20NF} onChange={(e) => updateField("massaEspecifica20NF", e.target.value)} className={`flex-1 ${massaError ? "border-destructive focus-visible:ring-destructive" : ""}`} />
                       <div className="flex rounded-md border border-input overflow-hidden shrink-0">
                         <button
                           type="button"
@@ -353,13 +359,13 @@ const Index = () => {
               <CardContent>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Temperatura da Amostra - TA (°C)</Label>
-                    <Input type="number" step="any" value={rawInputs.temperaturaAmostra} onChange={(e) => updateField("temperaturaAmostra", e.target.value)} />
+                    <Label htmlFor="diesel-temperaturaAmostra" className="text-xs">Temperatura da Amostra - TA (°C)</Label>
+                    <Input id="diesel-temperaturaAmostra" type="number" step="any" value={rawInputs.temperaturaAmostra} onChange={(e) => updateField("temperaturaAmostra", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Massa Específica Amostra - DA</Label>
+                    <Label htmlFor="diesel-densidadeAmostra" className="text-xs">Massa Específica Amostra - DA</Label>
                     <div className="flex gap-1">
-                      <Input type="number" step="any" value={rawInputs.densidadeAmostra} onChange={(e) => updateField("densidadeAmostra", e.target.value)} className={`flex-1 ${daError ? "border-destructive focus-visible:ring-destructive" : ""}`} />
+                      <Input id="diesel-densidadeAmostra" type="number" step="any" value={rawInputs.densidadeAmostra} onChange={(e) => updateField("densidadeAmostra", e.target.value)} className={`flex-1 ${daError ? "border-destructive focus-visible:ring-destructive" : ""}`} />
                       <div className="flex rounded-md border border-input overflow-hidden shrink-0">
                         <button
                           type="button"
@@ -381,7 +387,7 @@ const Index = () => {
                   </div>
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1">
-                      <Label className="text-xs">Situação da Seta (L)</Label>
+                      <Label htmlFor="diesel-situacaoSeta" className="text-xs">Situação da Seta (L)</Label>
                       <Popover>
                         <PopoverTrigger asChild>
                           <button type="button" className="inline-flex items-center justify-center rounded-full hover:bg-muted p-0.5 transition-colors">
@@ -406,7 +412,7 @@ const Index = () => {
                         </PopoverContent>
                       </Popover>
                     </div>
-                    <Input type="number" step="1" value={rawInputs.situacaoSeta} onChange={(e) => updateField("situacaoSeta", e.target.value)} placeholder="0" />
+                    <Input id="diesel-situacaoSeta" type="number" step="1" value={rawInputs.situacaoSeta} onChange={(e) => updateField("situacaoSeta", e.target.value)} placeholder="0" />
                     {rawInputs.situacaoSeta !== "" && !isNaN(parseFloat(rawInputs.situacaoSeta)) && (() => {
                       const v = parseFloat(rawInputs.situacaoSeta);
                       const label = v === 0 ? "Na seta" : v < 0 ? "Abaixo da seta (falta)" : "Acima da seta (sobra)";
@@ -415,6 +421,61 @@ const Index = () => {
                     })()}
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-primary/20 bg-gradient-to-br from-card to-accent/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg font-heading">Resultado da conferência</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {results && !hasValidationErrors ? (
+                  <>
+                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <VolumeResult label="Volume da nota fiscal" value={`${volumeFormat.format(results.volumeNF)} L`} />
+                      <VolumeResult label="Volume corrigido a 20 °C (V20)" value={`${volumeFormat.format(results.v20)} L`} />
+                      <VolumeResult label="Volume atestado" value={`${volumeFormat.format(results.volumeAtestado)} L`} />
+                      <VolumeResult
+                        label="Diferença do volume atestado em relação à NF"
+                        value={`${differenceFormat.format(results.diferencaVolume)} L`}
+                        accent={isNegative ? "text-destructive" : isZero ? undefined : "text-green-700 dark:text-green-400"}
+                      />
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isZero ? (
+                        <Minus className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                      ) : isNegative ? (
+                        <ArrowDown className="h-5 w-5 text-destructive" aria-hidden="true" />
+                      ) : (
+                        <ArrowUp className="h-5 w-5 text-green-700 dark:text-green-400" aria-hidden="true" />
+                      )}
+                      <Badge variant={isZero ? "secondary" : isNegative ? "destructive" : "default"}>
+                        {results.situacao}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      O volume corrigido a 20 °C usa a temperatura. A diferença frente à nota usa o volume atestado pela leitura da seta.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={handleExportPDF}>
+                        <FileText className="h-4 w-4 mr-1" aria-hidden="true" />
+                        Baixar laudo em PDF
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={handleExportExcel}>
+                        <Sheet className="h-4 w-4 mr-1" aria-hidden="true" />
+                        Baixar Excel
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Preencha os dados da nota e da amostra para ver o resultado e baixar o laudo.
+                  </p>
+                )}
+                <p className="text-[11px] leading-snug text-muted-foreground border-t pt-3">
+                  <span className="font-semibold">Aviso legal: </span>
+                  {LEGAL_DISCLAIMER}
+                </p>
               </CardContent>
             </Card>
 
@@ -478,59 +539,6 @@ const Index = () => {
 
           </div>
 
-          {/* Bottom: Summary */}
-          <Card className="border-primary/20 bg-gradient-to-br from-card to-accent/30">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-heading">Resumo do Cálculo</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <SummaryRow label="Volume NF" value={`${fmt(results?.volumeNF ?? inputs.volumeNF, 0)} L`} />
-              <SummaryRow label="Situação SETA" value={`${fmt(results?.situacaoSeta ?? inputs.situacaoSeta, 0)} L`} />
-              <Separator />
-              <SummaryRow label="Diferença" value={`${fmt(results?.diferencaVolume, 0)} L`} />
-              <Separator />
-              <SummaryRow label="Volume Atestado" value={`${fmt(results?.volumeAtestado, 0)} L`} bold />
-
-              {results && (
-                <div className={`mt-4 p-4 rounded-xl text-center ${isZero ? "bg-muted" : isNegative ? "bg-destructive/10" : "bg-green-50 dark:bg-green-950/30"}`}>
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    {isZero ? (
-                      <Minus className="h-5 w-5 text-muted-foreground" />
-                    ) : isNegative ? (
-                      <ArrowDown className="h-5 w-5 text-destructive" />
-                    ) : (
-                      <ArrowUp className="h-5 w-5 text-green-600" />
-                    )}
-                    <Badge variant={isZero ? "secondary" : isNegative ? "destructive" : "default"} className={isZero ? "" : !isNegative ? "bg-green-600" : ""}>
-                      {isZero ? "Igual" : isNegative ? "Abaixo" : "Acima"}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-1">{results.situacao}</p>
-                  <p className={`text-lg font-bold font-heading ${isZero ? "text-muted-foreground" : isNegative ? "text-destructive" : "text-green-600"}`}>
-                    {fmt(Math.abs(results.diferencaVolume), 0)} L
-                  </p>
-                </div>
-              )}
-
-              {results && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={handleExportPDF}>
-                    <FileText className="h-4 w-4 mr-1" />
-                    Exportar PDF
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={handleExportExcel}>
-                    <Sheet className="h-4 w-4 mr-1" />
-                    Exportar Excel
-                  </Button>
-                </div>
-              )}
-
-              <p className="text-[11px] leading-snug text-muted-foreground border-t pt-3">
-                <span className="font-semibold">Aviso legal: </span>
-                {LEGAL_DISCLAIMER}
-              </p>
-            </CardContent>
-          </Card>
 
         </div>
       </div>
@@ -547,11 +555,11 @@ function ResultField({ label, value, highlight = false }: { label: string; value
   );
 }
 
-function SummaryRow({ label, value, bold = false }: { label: string; value: string; bold?: boolean }) {
+function VolumeResult({ label, value, accent }: { label: string; value: string; accent?: string }) {
   return (
-    <div className="flex justify-between items-center">
-      <span className={`text-sm ${bold ? "font-semibold" : "text-muted-foreground"}`}>{label}</span>
-      <span className={`text-sm font-mono ${bold ? "font-bold text-primary" : "font-medium"}`}>{value}</span>
+    <div className="rounded-lg border border-border bg-card p-3">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={`mt-1 text-lg font-mono font-bold ${accent || "text-foreground"}`}>{value}</dd>
     </div>
   );
 }

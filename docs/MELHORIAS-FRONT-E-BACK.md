@@ -14,3 +14,11 @@ Esta entrega não depende das novas contas. Não altera contas e papéis, catál
 4. Os PRs anteriores continuam como rascunhos separados. Se esta entrega for adotada, atualizar a numeração e histórico das migrations nos outros rascunhos antes de aplicá-los.
 
 Verificação SQL isolada: `npm ci --prefix tests/sql` e `npm test --prefix tests/sql`. A suíte usa banco em memória e dados sintéticos.
+
+## Complemento: conferência e histórico
+
+- O resultado da calculadora mostra o volume da nota, o corrigido a 20 °C, o atestado e a diferença frente à nota. O PDF e o Excel ficam no próprio resultado. Não há mudança de fórmula.
+- O histórico consulta apenas os registros da conta, com 25 por página. Busca e resumo usam o mesmo filtro, incluindo data, nota, placa e município. O CSV percorre todas as páginas do filtro; não se limita à página aberta.
+- O indicador de clientes com conferências abre uma lista de 20 por página usando o mesmo período e horário de referência.
+
+Para homologar, aplique primeiro as migrations do painel e histórico em banco isolado. Confira um cálculo que já tenha laudo, um histórico com mais de uma página e os três períodos do painel. O trabalho do minicurso, a Stripe e as cinco contas não fazem parte deste complemento.

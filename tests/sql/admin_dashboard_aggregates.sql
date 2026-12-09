@@ -58,6 +58,7 @@ CREATE POLICY staff_select ON public.subscription_plans FOR SELECT TO authentica
   USING (public.has_staff_read_access(auth.uid()));
 
 \ir ../../drizzle/migrations/0011_admin_dashboard_aggregates.sql
+\ir ../../drizzle/migrations/0012_admin_dashboard_usage_drilldown.sql
 
 INSERT INTO public.profiles (user_id, is_active, company_name)
 SELECT ('00000000-0000-4000-8000-00000000000' || i)::uuid, i NOT IN (4,5), 'Conta ' || i
@@ -107,6 +108,7 @@ DO $$
 DECLARE
   _data jsonb;
   _viewer integer;
+  _usage jsonb;
 BEGIN
   FOR _viewer IN SELECT unnest(ARRAY[1,2,3,9]) LOOP
     PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000000' || _viewer, true);
@@ -123,10 +125,26 @@ BEGIN
       OR _data #>> '{series,0,count}' IS DISTINCT FROM '2'
       OR jsonb_array_length(_data -> 'recentCalculations') <> 3
     THEN RAISE EXCEPTION 'Séries inesperadas: %', _data; END IF;
+    _usage := public.admin_dashboard_usage_clients(7, 1, (_data->>'usageAsOf')::timestamptz);
+    IF _usage->>'totalClients' IS DISTINCT FROM _data->>'clientsWithUsage'
+      OR jsonb_array_length(_usage->'clients') <> 2
+      OR _usage #>> '{clients,0,label}' IS DISTINCT FROM 'Conta 6'
+      OR _usage #>> '{clients,0,conferenceCount}' IS DISTINCT FROM '2'
+      OR _usage #>> '{clients,1,label}' IS DISTINCT FROM 'Conta 7'
+    THEN RAISE EXCEPTION 'Detalhamento de 7 dias divergente: %', _usage; END IF;
+
+    _usage := public.admin_dashboard_usage_clients(7, 1, (_data->>'usageAsOf')::timestamptz - interval '1 second');
+    IF _usage #>> '{clients,0,conferenceCount}' IS DISTINCT FROM '1'
+    THEN RAISE EXCEPTION 'Detalhamento excedeu o instante de referência: %', _usage; END IF;
+
     _data := public.admin_dashboard_stats(30);
     IF _data ->> 'clientsWithUsage' IS DISTINCT FROM '3' OR _data ->> 'calculationsInPeriod' IS DISTINCT FROM '4'
       OR jsonb_array_length(_data -> 'series') <> 5
     THEN RAISE EXCEPTION 'Período de 30 dias ignorado: %', _data; END IF;
+    _usage := public.admin_dashboard_usage_clients(30, 1, (_data->>'usageAsOf')::timestamptz);
+    IF _usage->>'totalClients' IS DISTINCT FROM '3'
+      OR NOT (_usage->'clients' @> '[{"label":"Conta 8","conferenceCount":1}]')
+    THEN RAISE EXCEPTION 'Detalhamento de 30 dias divergente: %', _usage; END IF;
   END LOOP;
 
   BEGIN
@@ -135,11 +153,28 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
 
+  BEGIN
+    PERFORM public.admin_dashboard_usage_clients(7, 0, now());
+    RAISE EXCEPTION 'Página inválida aceita';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+
+  BEGIN
+    PERFORM public.admin_dashboard_usage_clients(7, 1, 'infinity'::timestamptz);
+    RAISE EXCEPTION 'Instante inválido aceito';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+
   FOR _viewer IN SELECT unnest(ARRAY[4,6]) LOOP
     PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000000' || _viewer, true);
     BEGIN
       PERFORM public.admin_dashboard_stats(7);
       RAISE EXCEPTION 'Acesso liberado a perfil não autorizado %', _viewer;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+      PERFORM public.admin_dashboard_usage_clients(7, 1, now());
+      RAISE EXCEPTION 'Lista liberada a perfil não autorizado %', _viewer;
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
   END LOOP;
@@ -170,6 +205,37 @@ BEGIN
     RAISE EXCEPTION 'Acesso anônimo permitido';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+END;
+$$;
+RESET ROLE;
+
+INSERT INTO public.profiles (user_id, is_active, company_name)
+SELECT ('00000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid, true, 'Cliente página ' || i
+FROM generate_series(10,32) i;
+INSERT INTO public.user_roles SELECT user_id, 'client' FROM public.profiles WHERE company_name LIKE 'Cliente página %';
+INSERT INTO public.calculations (user_id, created_at)
+SELECT user_id, now() FROM public.profiles WHERE company_name LIKE 'Cliente página %';
+
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+  _stats jsonb;
+  _first jsonb;
+  _next jsonb;
+  _size integer;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+  _stats := public.admin_dashboard_stats(7);
+  _first := public.admin_dashboard_usage_clients(7, 1, (_stats->>'usageAsOf')::timestamptz);
+  _next := public.admin_dashboard_usage_clients(7, 2, (_stats->>'usageAsOf')::timestamptz);
+  SELECT count(DISTINCT item->>'userId') INTO _size
+  FROM jsonb_array_elements((_first->'clients') || (_next->'clients')) item;
+  IF _first->>'totalClients' IS DISTINCT FROM _stats->>'clientsWithUsage'
+    OR _next->>'totalClients' IS DISTINCT FROM _stats->>'clientsWithUsage'
+    OR jsonb_array_length(_first->'clients') <> 20
+    OR jsonb_array_length(_next->'clients') <> 5
+    OR _size <> 25
+  THEN RAISE EXCEPTION 'Paginação não determinística ou contagem divergente'; END IF;
 END;
 $$;
 RESET ROLE;
