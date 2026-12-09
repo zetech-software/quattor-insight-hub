@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { databaseClient as supabase } from "@/lib/databaseClient";
 import type { Calculation } from "@/lib/calculationExport";
 import type { CalculationStats } from "@/lib/calculationStats";
 
