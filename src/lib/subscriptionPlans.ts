@@ -10,6 +10,7 @@ export interface PublicPlan {
   description: string | null;
   features: string[];
   billing_period: "mensal" | "anual";
+  payment_mode?: "payment" | "subscription";
   amount_cents: number | null;
   currency: string;
   is_recommended: boolean;
@@ -63,4 +64,9 @@ export function formatPlanPrice(plan: PublicPlan): string | null {
   } catch {
     return value.toFixed(2);
   }
+}
+
+/** O catálogo dita o modo real; versões antigas sem payment_mode são tratadas como recorrentes. */
+export function isSinglePurchase(plan: Pick<PublicPlan, "payment_mode">): boolean {
+  return plan.payment_mode === "payment";
 }

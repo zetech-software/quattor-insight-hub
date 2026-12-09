@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await supabase
       .from("subscription_plans")
-      .select("code, name, description, features, billing_period, amount_cents, currency, is_recommended, sort_order")
+      .select("code, name, description, features, payment_mode, billing_period, amount_cents, currency, is_recommended, sort_order")
       .eq("is_active", true)
       .eq("environment", environment)
       .order("sort_order", { ascending: true });

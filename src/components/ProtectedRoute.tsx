@@ -55,6 +55,20 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
+  // An invitation can provide a session before an app role is granted. Do
+  // not render operational screens merely because the browser has a token.
+  if ((!role || !profile) && !allowPasswordChange) {
+    if (profile?.must_change_password) {
+      return <Navigate to="/definir-nova-senha" replace />;
+    }
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-4 text-center">
+        <p>Não foi possível carregar as permissões desta conta.</p>
+        <button className="underline" onClick={() => { void signOut(); }}>Sair e tentar de novo</button>
+      </div>
+    );
+  }
+
   if (profile?.must_change_password && !allowPasswordChange) {
     return <Navigate to="/definir-nova-senha" replace />;
   }
@@ -102,7 +116,7 @@ export function ProtectedRoute({
 
 
   if (blockedRoles && role && blockedRoles.includes(role)) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={role === "tech" ? "/admin" : "/"} replace />;
   }
 
   if (requiredRole) {

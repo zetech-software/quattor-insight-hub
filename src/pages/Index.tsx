@@ -242,7 +242,7 @@ const Index = () => {
           <div>
             <h1 className="text-2xl font-bold font-heading flex items-center gap-2">
               <Calculator className="h-6 w-6 text-primary" />
-              Cálculo de Recebimento de Diesel
+              Nova conferência de diesel
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
               Planilha de propriedade da Qu4ttuor Consultoria

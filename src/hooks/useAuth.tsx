@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
-export type AppRole = "admin" | "manager" | "client" | "support";
+export type AppRole = "admin" | "manager" | "client" | "support" | "tech";
 
 interface AppProfile {
   full_name: string | null;
@@ -23,7 +23,7 @@ interface AuthContextType {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<AppRole | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -34,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AppRole | null>(null);
   const [profile, setProfile] = useState<AppProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const activeUserId = useRef<string | null>(null);
 
   const fetchUserData = async (userId: string) => {
     const [rolesRes, profileRes] = await Promise.all([
@@ -45,14 +46,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .limit(1)
         .single(),
     ]);
-    if (rolesRes.data) setRole(rolesRes.data.role as AppRole);
-    if (profileRes.data) setProfile(profileRes.data as AppProfile);
+    if (activeUserId.current !== userId) return null;
+    const loadedRole = rolesRes.data ? rolesRes.data.role as AppRole : null;
+    setRole(loadedRole);
+    setProfile(profileRes.data ? profileRes.data as AppProfile : null);
+    return loadedRole;
   };
 
   const refreshProfile = async () => {
     const { data } = await supabase.auth.getSession();
     const userId = data.session?.user.id;
-    if (userId) await fetchUserData(userId);
+    return userId ? fetchUserData(userId) : null;
   };
 
 
@@ -72,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session?.user ?? null);
 
       const userId = session?.user?.id ?? null;
+      activeUserId.current = userId;
 
       if (!userId) {
         loadedUserId = null;
@@ -91,10 +96,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       loadedUserId = userId;
+      dataLoadedFor = null;
+      setRole(null);
+      setProfile(null);
+      setLoading(true);
       setTimeout(() => {
-        if (cancelled) return;
+        if (cancelled || activeUserId.current !== userId) return;
         fetchUserData(userId).finally(() => {
-          if (cancelled) return;
+          if (cancelled || activeUserId.current !== userId) return;
           dataLoadedFor = userId;
           setLoading(false);
         });
@@ -135,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     } finally {
+      activeUserId.current = null;
       setSession(null);
       setUser(null);
       setRole(null);

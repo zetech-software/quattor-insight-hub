@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
-import { fetchPublicPlans } from "@/lib/subscriptionPlans";
+import { fetchPublicPlans, isSinglePurchase } from "@/lib/subscriptionPlans";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
@@ -15,6 +15,14 @@ describe("catalog request environment", () => {
     invoke.mockResolvedValue({ data: { plans: [], environment, billingReady: false }, error: null });
     await fetchPublicPlans();
     expect(invoke).toHaveBeenCalledWith(`public-plans?env=${environment}`, { method: "GET" });
+  });
+});
+
+describe("catalog billing labels", () => {
+  it("only explicit purchase mode displays payment as one-time", () => {
+    expect(isSinglePurchase({ payment_mode: "payment" })).toBe(true);
+    expect(isSinglePurchase({ payment_mode: "subscription" })).toBe(false);
+    expect(isSinglePurchase({})).toBe(false);
   });
 });
 
@@ -37,6 +45,7 @@ describe("public catalog handler environments", () => {
     const response = await handler(new Request(`https://example.test/public-plans${input ? `?env=${input}` : ""}`));
     expect(response.status).toBe(200);
     expect((await response.json()).environment).toBe(expected);
+    expect(query.select).toHaveBeenCalledWith(expect.stringContaining("payment_mode"));
     expect(query.eq).toHaveBeenCalledWith("environment", expected);
     expect(query.eq).toHaveBeenCalledWith("is_active", true);
   });

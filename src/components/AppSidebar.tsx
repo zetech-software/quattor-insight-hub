@@ -50,8 +50,9 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const navigate = useNavigate();
   const collapsed = state === "collapsed";
-  const isStaff = role === "admin" || role === "manager" || role === "support";
+  const isStaff = role === "admin" || role === "manager" || role === "support" || role === "tech";
   const mainItems = clientItems
+    .filter((i) => role !== "tech" || i.url === "/perfil")
     .filter((i) => !(role === "admin" && i.url === REGINA_ASSISTANT_URL))
     .filter((i) => !(isStaff && i.url === CLIENT_CONTENT_URL))
     // Contas internas veem "Minha conta" no lugar de "Perfil".
@@ -109,7 +110,7 @@ export function AppSidebar({ isAdmin = false }: AppSidebarProps) {
 
         {showAdmin && (
           <SidebarGroup>
-            <SidebarGroupLabel>{collapsed ? "" : "Administração"}</SidebarGroupLabel>
+            <SidebarGroupLabel>{collapsed ? "" : role === "admin" ? "Painel dos Sócios" : "Painel interno"}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {adminItems.map((item) => (

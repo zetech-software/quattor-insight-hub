@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,9 @@ import {
   fetchPublicPlans,
   formatPlanPrice,
   startCheckout,
+  isSinglePurchase,
 } from "@/lib/subscriptionPlans";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 
 type Period = "mensal" | "anual";
@@ -23,6 +25,8 @@ const benefits = [
 ];
 
 const Assinatura = () => {
+  const navigate = useNavigate();
+  const { session, loading: sessionLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [billingReady, setBillingReady] = useState(false);
@@ -32,9 +36,13 @@ const Assinatura = () => {
   const [searchParams] = useSearchParams();
   const checkoutResult = searchParams.get("checkout");
 
-  const handleSubscribe = async (planCode: string) => {
-    setStartingPlan(planCode);
-    const url = await startCheckout(planCode, environment);
+  const handleSubscribe = async (plan: PublicPlan) => {
+    if (!isSinglePurchase(plan) && !session) {
+      navigate("/login", { state: { fromCatalog: true } });
+      return;
+    }
+    setStartingPlan(plan.code);
+    const url = await startCheckout(plan.code, environment);
     if (!url) {
       setStartingPlan(null);
       toast({
@@ -62,14 +70,14 @@ const Assinatura = () => {
   }, []);
 
   const periodsAvailable = useMemo(
-    () => Array.from(new Set(plans.map((p) => p.billing_period))),
+    () => Array.from(new Set(plans.filter((p) => !isSinglePurchase(p)).map((p) => p.billing_period))),
     [plans],
   );
 
   const visiblePlans = useMemo(
     () =>
       periodsAvailable.length > 1
-        ? plans.filter((p) => p.billing_period === period)
+        ? plans.filter((p) => isSinglePurchase(p) || p.billing_period === period)
         : plans,
     [plans, period, periodsAvailable],
   );
@@ -89,9 +97,9 @@ const Assinatura = () => {
         {checkoutResult === "sucesso" && (
           <Card className="border-primary">
             <CardHeader>
-              <CardTitle className="font-heading text-lg">Pagamento recebido</CardTitle>
+              <CardTitle className="font-heading text-lg">Aguardando a confirmação do pagamento</CardTitle>
               <CardDescription>
-                Assim que a confirmação chegar, enviaremos as instruções de acesso para o seu e-mail.
+                Quando a Stripe confirmar, você receberá as instruções de acesso por e-mail.
               </CardDescription>
             </CardHeader>
           </Card>
@@ -177,7 +185,7 @@ const Assinatura = () => {
                       <p className="text-2xl font-bold font-heading">
                         {price ?? "—"}
                         <span className="text-sm font-normal text-muted-foreground">
-                          {plan.billing_period === "anual" ? " /ano" : " /mês"}
+                          {isSinglePurchase(plan) ? " · pagamento único" : plan.billing_period === "anual" ? " /ano" : " /mês"}
                         </span>
                       </p>
                     </CardHeader>
@@ -192,11 +200,11 @@ const Assinatura = () => {
                       </ul>
                       <Button
                         className="w-full"
-                        disabled={!billingReady || startingPlan !== null}
-                        onClick={() => handleSubscribe(plan.code)}
+                        disabled={!billingReady || startingPlan !== null || sessionLoading}
+                        onClick={() => handleSubscribe(plan)}
                       >
                         {startingPlan === plan.code && <Loader2 className="h-4 w-4 animate-spin" />}
-                        {billingReady ? "Assinar" : "Assinatura em breve"}
+                        {!billingReady ? "Em breve" : isSinglePurchase(plan) ? "Comprar" : session ? "Assinar" : "Entrar para assinar"}
                       </Button>
                     </CardContent>
                   </Card>

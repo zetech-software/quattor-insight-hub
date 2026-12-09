@@ -117,6 +117,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          environment: string
           file_name: string | null
           file_url: string | null
           id: string
@@ -133,6 +134,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          environment?: string
           file_name?: string | null
           file_url?: string | null
           id?: string
@@ -148,6 +150,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          environment?: string
           file_name?: string | null
           file_url?: string | null
           id?: string
@@ -657,6 +660,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_dashboard_stats: {
+        Args: { _days: number }
+        Returns: Json
+      }
       clear_must_change_password: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -673,7 +680,7 @@ export type Database = {
       has_staff_read_access: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "client" | "manager" | "support"
+      app_role: "admin" | "client" | "manager" | "support" | "tech"
       regina_interaction_status: "pendente" | "respondida" | "falha"
       subscription_status: "active" | "trial" | "expired" | "cancelled"
       ticket_priority: "baixa" | "normal" | "alta" | "urgente"
@@ -810,7 +817,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "client", "manager", "support"],
+      app_role: ["admin", "client", "manager", "support", "tech"],
       regina_interaction_status: ["pendente", "respondida", "falha"],
       subscription_status: ["active", "trial", "expired", "cancelled"],
       ticket_priority: ["baixa", "normal", "alta", "urgente"],

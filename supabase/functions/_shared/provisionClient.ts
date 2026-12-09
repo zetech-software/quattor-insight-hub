@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 export interface ProvisionInput {
   email: string;
+  accountUserId?: string | null;
   fullName?: string | null;
   companyName?: string | null;
   planCode?: string | null;
@@ -14,6 +15,8 @@ export interface ProvisionInput {
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
   status?: "active" | "trial" | "expired" | "cancelled";
+  cancelAtPeriodEnd?: boolean;
+  cancelledAt?: string | null;
   /**
    * Pagamento único (acesso avulso por prazo fixo). Quando presente, o acesso é
    * gravado em `one_time_access` e a assinatura recorrente NUNCA é tocada.
@@ -24,16 +27,6 @@ export interface ProvisionInput {
     startsAt: string;
     expiresAt: string;
   } | null;
-  /**
-   * Encerra na Stripe a assinatura anterior quando o cliente troca de faixa
-   * Diesel. Obrigatório sempre que uma nova assinatura da Stripe é provisionada.
-   */
-  cancelStripeSubscription?: (stripeSubscriptionId: string) => Promise<void>;
-}
-
-/** Faixas da Calculadora Diesel: o cliente mantém no máximo uma ativa por vez. */
-export function isDieselPlan(planCode: string | null | undefined): boolean {
-  return typeof planCode === "string" && planCode.startsWith("diesel_");
 }
 
 export function adminClient(): SupabaseClient {
@@ -56,7 +49,7 @@ async function findUserIdByEmail(supabase: SupabaseClient, email: string): Promi
 }
 
 /** Papéis internos da Qu4ttuor: nunca podem ser provisionados por pagamento. */
-export const INTERNAL_ROLES = ["admin", "support", "manager"] as const;
+export const INTERNAL_ROLES = ["admin", "support", "manager", "tech"] as const;
 
 export function internalRolesOf(roles: Array<{ role?: string | null }> | null | undefined): string[] {
   return (roles ?? [])
@@ -80,6 +73,11 @@ export async function assertNotInternalAccount(supabase: SupabaseClient, userId:
   if (error) throw new Error(`role check failed: ${error.message}`);
   const internal = internalRolesOf(data as Array<{ role?: string | null }>);
   if (internal.length > 0) throw new InternalAccountError(internal);
+  const { data: pendingStaff, error: pendingError } = await supabase.rpc(
+    "is_pending_staff_invitation", { _user_id: userId },
+  );
+  if (pendingError) throw new Error(`staff invitation check failed: ${pendingError.message}`);
+  if (pendingStaff === true) throw new InternalAccountError(["staff-invitation"]);
 }
 
 /**
@@ -91,15 +89,22 @@ export async function assertNotInternalAccount(supabase: SupabaseClient, userId:
  */
 export async function provisionClient(input: ProvisionInput): Promise<{ userId: string; created: boolean }> {
   const email = input.email.trim().toLowerCase();
-  if (!email) throw new Error("E-mail do pagamento ausente");
+  if (!email && !input.accountUserId) throw new Error("E-mail do pagamento ausente");
 
   const supabase = adminClient();
-  let userId = await findUserIdByEmail(supabase, email);
+  let userId = input.accountUserId ?? await findUserIdByEmail(supabase, email);
   let created = false;
 
   if (userId) {
     // Conta já existente: só segue se for conta de cliente.
     await assertNotInternalAccount(supabase, userId);
+    if (input.accountUserId) {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles").select("is_active").eq("user_id", userId).single();
+      if (profileError || profile?.is_active !== true) {
+        throw new Error("A conta vinculada ao pagamento não está ativa.");
+      }
+    }
   } else {
     const { data, error } = await supabase.auth.admin.createUser({
       email,
@@ -121,16 +126,19 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     .upsert({ user_id: userId, role: "client" }, { onConflict: "user_id,role" });
   if (roleError) throw new Error(`role failed: ${roleError.message}`);
 
-  // Perfil: primeiro acesso exige definição de senha e conclusão do cadastro.
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update({
-      ...(input.fullName ? { full_name: input.fullName } : {}),
-      ...(input.companyName ? { company_name: input.companyName } : {}),
-      must_change_password: true,
-    })
-    .eq("user_id", userId);
-  if (profileError) throw new Error(`profile failed: ${profileError.message}`);
+  // Renovação, uma segunda compra ou o reenvio de um aviso não redefinem
+  // a senha do cliente existente nem sobrescrevem seu cadastro.
+  if (created) {
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .update({
+        ...(input.fullName ? { full_name: input.fullName } : {}),
+        ...(input.companyName ? { company_name: input.companyName } : {}),
+        must_change_password: true,
+      })
+      .eq("user_id", userId);
+    if (profileError) throw new Error(`profile failed: ${profileError.message}`);
+  }
 
   // Pagamento único: registro próprio, separado da assinatura recorrente.
   // Um registro por sessão de Checkout; avisos repetidos não duplicam nem estendem o prazo.
@@ -167,42 +175,31 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     stripe_price_id: input.stripePriceId ?? null,
     current_period_start: input.currentPeriodStart ?? null,
     current_period_end: input.currentPeriodEnd ?? null,
-    // Contrato novo: nenhum cancelamento agendado do contrato anterior é herdado.
-    cancel_at_period_end: false,
-    cancelled_at: null,
+    cancel_at_period_end: input.cancelAtPeriodEnd === true,
+    cancelled_at: input.cancelledAt ?? null,
   };
 
-  const { data: existing } = await supabase
-    .from("subscriptions")
-    .select("id, plan_code, status, environment, stripe_subscription_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
+  if (input.stripeSubscriptionId) {
+    if (!input.planCode) throw new Error("Assinatura recorrente sem código de plano");
+    // A Stripe identifica o contrato. Não sobrescrever outro contrato do
+    // usuário, nem restaurar datas/status antigos em um aviso repetido.
+    const { error } = await supabase.from("subscriptions").upsert(subscription, {
+      onConflict: "environment,stripe_subscription_id",
+      ignoreDuplicates: true,
+    });
+    if (error) throw new Error(`subscription insert failed: ${error.message}`);
 
-  // Uma única assinatura Diesel por cliente: ao trocar de faixa, a assinatura
-  // anterior é encerrada na Stripe ANTES de gravar a nova. Se o encerramento
-  // falhar, nada é gravado e o aviso é reprocessado, para nunca cobrar duas faixas.
-  const previousStripeId = existing?.stripe_subscription_id as string | null | undefined;
-  if (
-    input.stripeSubscriptionId &&
-    previousStripeId &&
-    previousStripeId !== input.stripeSubscriptionId &&
-    isDieselPlan(existing?.plan_code as string | null) &&
-    isDieselPlan(input.planCode) &&
-    existing?.environment === input.environment &&
-    existing?.status !== "cancelled" &&
-    existing?.status !== "expired"
-  ) {
-    if (!input.cancelStripeSubscription) {
-      throw new Error("Troca de faixa Diesel sem encerramento da assinatura anterior");
+    const { data: linked, error: lookupError } = await supabase
+      .from("subscriptions")
+      .select("user_id, plan_code")
+      .eq("environment", input.environment)
+      .eq("stripe_subscription_id", input.stripeSubscriptionId)
+      .single();
+    if (lookupError || !linked || linked.user_id !== userId || linked.plan_code !== input.planCode) {
+      throw new Error("Identidade do contrato recorrente não confere.");
     }
-    await input.cancelStripeSubscription(previousStripeId);
-  }
-
-  if (existing?.id) {
-    const { error } = await supabase.from("subscriptions").update(subscription).eq("id", existing.id);
-    if (error) throw new Error(`subscription update failed: ${error.message}`);
   } else {
+    // A concessão manual nunca substitui nem disfarça um contrato Stripe.
     const { error } = await supabase.from("subscriptions").insert(subscription);
     if (error) throw new Error(`subscription insert failed: ${error.message}`);
   }
