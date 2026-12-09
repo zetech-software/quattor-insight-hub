@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { generateSingleCalculationPDF } from "@/lib/pdfReports";
 import { generateSingleCalculationXLSX } from "@/lib/excelReports";
-import { computeCalculationStats } from "@/lib/calculationStats";
+import {
+  exportHistoryCsv,
+  HISTORY_PAGE_SIZE,
+  HISTORY_SEARCH_MAX,
+  historySearch,
+  loadHistoryPage,
+  loadHistoryStats,
+  type HistoryCursor,
+} from "@/lib/calculationHistory";
 import { formatLocalDate } from "@/lib/calculationExport";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -31,83 +40,99 @@ type Calculation = Tables<"calculations">;
 
 const Historico = () => {
   const { session, role } = useAuth();
+  const userId = session?.user?.id;
   const canDelete = role !== "support";
-  const [calculations, setCalculations] = useState<Calculation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [cursorTrail, setCursorTrail] = useState<(HistoryCursor | null)[]>([null]);
   const [selected, setSelected] = useState<Calculation | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Calculation | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportRequest = useRef<AbortController | null>(null);
+  const filter = historySearch(search);
+  const cursor = cursorTrail[cursorTrail.length - 1];
+  const pageNumber = cursorTrail.length;
 
   useEffect(() => {
-    if (!session?.user?.id) return;
-    loadCalculations();
-  }, [session?.user?.id]);
+    setCursorTrail([null]);
+    setSelected(null);
+    setPendingDelete(null);
+    setExporting(false);
+    return () => {
+      exportRequest.current?.abort();
+      exportRequest.current = null;
+    };
+  }, [userId]);
 
-  const loadCalculations = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("calculations")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      toast({ title: "Erro ao carregar histórico", description: error.message, variant: "destructive" });
-    } else {
-      setCalculations(data || []);
-    }
-    setLoading(false);
-  };
+  const pageQuery = useQuery({
+    queryKey: ["personal-calculation-history", userId, "page", filter, cursor],
+    queryFn: ({ signal }) => loadHistoryPage(filter, HISTORY_PAGE_SIZE, cursor, signal),
+    enabled: !!userId,
+  });
+  const statsQuery = useQuery({
+    queryKey: ["personal-calculation-history", userId, "stats", filter],
+    queryFn: ({ signal }) => loadHistoryStats(filter, signal),
+    enabled: !!userId,
+  });
+  const calculations = pageQuery.data?.rows ?? [];
+  const nextCursor = pageQuery.data?.nextCursor ?? null;
+  const stats = statsQuery.data;
 
   const confirmDelete = async () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || !userId || !canDelete) return;
     const id = pendingDelete.id;
     setDeleting(true);
-    const { data, error } = await supabase.from("calculations").delete().eq("id", id).select("id");
-    setDeleting(false);
-    setPendingDelete(null);
-
-    if (error || !data || data.length === 0) {
+    try {
+      const { data, error } = await supabase.from("calculations").delete()
+        .eq("id", id).eq("user_id", userId).select("id");
+      if (error || !data?.length) throw error || new Error("O cálculo não está disponível.");
+      setSelected((prev) => (prev?.id === id ? null : prev));
+      if (pageNumber > 1 && calculations.length === 1) {
+        setCursorTrail((prev) => prev.slice(0, -1));
+      }
+      await queryClient.invalidateQueries({ queryKey: ["personal-calculation-history", userId] });
+      toast({ title: "Cálculo excluído" });
+    } catch {
       toast({ title: "Não foi possível excluir o cálculo.", variant: "destructive" });
-      return;
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
     }
-
-    setCalculations((prev) => prev.filter((c) => c.id !== id));
-    setSelected((prev) => (prev?.id === id ? null : prev));
-    toast({ title: "Cálculo excluído" });
   };
 
-  const handleExportCSV = () => {
-    if (calculations.length === 0) return;
-    const headers = ["Data", "NF", "Placa CT", "Volume NF", "VCT", "Diferença", "Situação"];
-    const rows = filtered.map((c) => [
-      c.data, c.numero_nf || "", c.placa_ct || "",
-      c.volume_nf, c.vct ?? "", c.diferenca_volume ?? "", c.situacao || ""
-    ]);
-    const csv = [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `historico_calculos_${new Date().toISOString().split("T")[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportCSV = async () => {
+    if (!userId || exportRequest.current) return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
+    setExporting(true);
+    try {
+      const { csv, rowCount } = await exportHistoryCsv(filter, controller.signal);
+      if (rowCount === 0) {
+        toast({ title: "Nenhum cálculo encontrado para exportar." });
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `historico_calculos_${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      if (!controller.signal.aborted) {
+        toast({ title: "Não foi possível exportar o histórico completo.", description: "Tente novamente.", variant: "destructive" });
+      }
+    } finally {
+      if (exportRequest.current === controller) {
+        exportRequest.current = null;
+        setExporting(false);
+      }
+    }
   };
-
-  const filtered = calculations.filter((c) => {
-    if (!search) return true;
-    const s = search.toLowerCase();
-    return (
-      c.data?.includes(s) ||
-      c.numero_nf?.toLowerCase().includes(s) ||
-      c.placa_ct?.toLowerCase().includes(s) ||
-      c.municipio_base?.toLowerCase().includes(s)
-    );
-  });
 
   const fmt = (n: number | null, d = 2) => (n !== null && n !== undefined ? Number(n).toFixed(d) : "—");
-
-  const stats = computeCalculationStats(calculations);
 
   return (
     <AppLayout>
@@ -120,15 +145,24 @@ const Historico = () => {
             </h1>
             <p className="text-muted-foreground text-sm mt-1">Consulte cálculos realizados anteriormente</p>
           </div>
-          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={filtered.length === 0}>
-            <Download className="h-4 w-4 mr-1" />
-            Exportar CSV
+          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={exporting || (stats?.total ?? calculations.length) === 0}>
+            {exporting
+              ? <Loader2 className="h-4 w-4 mr-1 animate-spin" aria-hidden="true" />
+              : <Download className="h-4 w-4 mr-1" aria-hidden="true" />}
+            {exporting ? "Exportando…" : "Exportar todos em CSV"}
           </Button>
         </div>
 
-        {!loading && calculations.length > 0 && (
+        {statsQuery.isError && (
+          <div className="flex flex-wrap items-center gap-2" role="status">
+            <p className="text-sm text-muted-foreground">Não foi possível carregar os totais do histórico.</p>
+            <Button variant="outline" size="sm" onClick={() => void statsQuery.refetch()}>Recarregar totais</Button>
+          </div>
+        )}
+
+        {stats && stats.total > 0 && (
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-            <SummaryCard label="Total de cálculos" value={String(stats.total)} />
+            <SummaryCard label={filter ? "Total no filtro" : "Total de cálculos"} value={String(stats.total)} />
             <SummaryCard label="Sobras" value={String(stats.sobras)} accent="text-green-600" />
             <SummaryCard label="Faltas" value={String(stats.faltas)} accent="text-destructive" />
             <SummaryCard label="Sem diferença" value={String(stats.semDiferenca)} />
@@ -150,20 +184,33 @@ const Historico = () => {
             <div className="flex items-center gap-2">
               <Search className="h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Buscar por NF, placa ou data..."
+                aria-label="Buscar cálculos"
+                placeholder="Buscar por NF, placa, município ou data…"
                 className="max-w-sm"
+                maxLength={HISTORY_SEARCH_MAX}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCursorTrail([null]);
+                }}
               />
             </div>
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <div className="flex justify-center py-12">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            {pageQuery.isPending ? (
+              <div className="flex justify-center py-12" role="status">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+                <span className="sr-only">Carregando cálculos…</span>
               </div>
-            ) : filtered.length === 0 ? (
-              <p className="text-center text-muted-foreground py-12">Nenhum cálculo encontrado.</p>
+            ) : pageQuery.isError ? (
+              <div className="flex flex-col gap-3 items-center py-12" role="status">
+                <p className="text-center text-muted-foreground">Não foi possível carregar os cálculos.</p>
+                <Button variant="outline" size="sm" onClick={() => void pageQuery.refetch()}>Tentar novamente</Button>
+              </div>
+            ) : calculations.length === 0 ? (
+              <p className="text-center text-muted-foreground py-12">
+                {pageNumber > 1 ? "Não há mais cálculos nesta página." : "Nenhum cálculo encontrado."}
+              </p>
             ) : (
               <Table>
                 <TableHeader>
@@ -180,7 +227,7 @@ const Historico = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((row) => {
+                  {calculations.map((row) => {
                     const diff = row.diferenca_volume ?? 0;
                     const isNeg = diff < 0;
                     return (
@@ -228,6 +275,19 @@ const Historico = () => {
                   })}
                 </TableBody>
               </Table>
+            )}
+            {(pageNumber > 1 || nextCursor) && (
+              <nav aria-label="Páginas do histórico" className="mt-4 flex flex-wrap items-center justify-end gap-3">
+                <span aria-live="polite" className="text-sm text-muted-foreground">Página {pageNumber}</span>
+                <Button size="sm" variant="outline" disabled={pageNumber === 1 || pageQuery.isFetching}
+                  onClick={() => setCursorTrail((trail) => trail.length > 1 ? trail.slice(0, -1) : trail)}>
+                  Anterior
+                </Button>
+                <Button size="sm" variant="outline" disabled={!nextCursor || pageQuery.isFetching}
+                  onClick={() => nextCursor && setCursorTrail((trail) => [...trail, nextCursor])}>
+                  Próxima
+                </Button>
+              </nav>
             )}
           </CardContent>
         </Card>
