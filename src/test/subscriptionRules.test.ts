@@ -128,7 +128,10 @@ describe("avisos da Stripe sobre a assinatura", () => {
 
   const start = 1_800_000_000;
   const stripeSubscription = (patch: Row = {}) => ({
-    id: "sub_1", status: "active", customer: "cus_1", cancel_at_period_end: false, canceled_at: null,
+    // A Stripe sempre devolve livemode; o webhook (retrieveScopedSubscription)
+    // exige livemode === true aqui, porque o dublê usa env=live.
+    // Sem ele, undefined !== true derrubava o webhook com 500.
+    id: "sub_1", status: "active", customer: "cus_1", livemode: true, cancel_at_period_end: false, canceled_at: null,
     items: { data: [{ current_period_start: start, current_period_end: start + 30 * DAY, price: { id: "price_1", product: "prod_1", recurring: { interval: "month" } } }] },
     ...patch,
   });
