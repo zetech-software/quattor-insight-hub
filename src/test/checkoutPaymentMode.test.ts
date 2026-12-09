@@ -28,20 +28,20 @@ const localUser = {
   email_confirmed_at: "2026-12-08T12:00:00Z",
 };
 
-function checkoutClient(query: unknown, holdId: string | null = "hold-test", pendingStaff = false) {
+function checkoutClient(query: unknown, holdId: string | null = "hold-test", pendingStaff = false, mustChangePassword = false) {
   const match = (data: unknown) => ({ select: () => ({ eq: () => ({
     maybeSingle: async () => ({ data, error: null }),
     then: (resolve: (result: unknown) => void) => resolve({ data, error: null }),
   }) }) });
   return {
     auth: { getUser: async () => ({ data: { user: localUser }, error: null }) },
-    from: (table: string) => table === "profiles" ? match({ is_active: true })
+    from: (table: string) => table === "profiles" ? match({ is_active: true, must_change_password: mustChangePassword })
       : table === "user_roles" ? match([{ role: "client" }]) : query,
     rpc: vi.fn(async (name: string) => ({ data: name === "is_pending_staff_invitation" ? pendingStaff : holdId, error: null })),
   };
 }
 
-function checkout(paymentMode: string, enabled = true, session: unknown = { url: "https://checkout.stripe.com/c/pay/simulado" }, holdId: string | null = "hold-test", pendingStaff = false) {
+function checkout(paymentMode: string, enabled = true, session: unknown = { url: "https://checkout.stripe.com/c/pay/simulado" }, holdId: string | null = "hold-test", pendingStaff = false, mustChangePassword = false) {
   const select = vi.fn().mockReturnThis();
   const query = {
     select,
@@ -52,7 +52,7 @@ function checkout(paymentMode: string, enabled = true, session: unknown = { url:
     }),
   };
   const create = vi.fn().mockResolvedValue(session);
-  const client = checkoutClient(query, holdId, pendingStaff);
+  const client = checkoutClient(query, holdId, pendingStaff, mustChangePassword);
   const handler = loadHandler("supabase/functions/create-checkout/index.ts", {
     createClient: () => client,
     catalogEnvironment: () => "test",
@@ -127,6 +127,18 @@ describe("Checkout por modalidade do catálogo", () => {
     expect(client).toHaveBeenCalledWith(environment);
     expect(create.mock.calls[0][0].line_items[0].price).toBe(environment === "live" ? "price_live" : "price_test");
     expect(await response.json()).toHaveProperty("url");
+  });
+
+  it("recusa modalidade não configurada antes de criar Checkout", async () => {
+    const { handler, create } = checkout("desconhecido");
+    expect((await handler(checkoutRequest())).status).toBe(409);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("conta que ainda precisa trocar a senha não pode iniciar assinatura", async () => {
+    const { handler, create } = checkout("subscription", true, undefined, "hold-test", false, true);
+    expect((await handler(checkoutRequest())).status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("pagamento único mantém planCode e não envia subscription_data", async () => {

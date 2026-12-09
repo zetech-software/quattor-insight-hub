@@ -1,4 +1,23 @@
--- Run only against a disposable database after 0013. All evidence is synthetic.
+-- Run only on a fresh disposable PostgreSQL database. All evidence is synthetic.
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role BYPASSRLS;
+CREATE SCHEMA auth;
+CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+CREATE TYPE public.subscription_status AS ENUM ('active', 'trial', 'expired', 'cancelled');
+CREATE TABLE public.subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL UNIQUE REFERENCES auth.users ON DELETE CASCADE,
+  environment text,
+  plan_code text,
+  stripe_subscription_id text,
+  status public.subscription_status NOT NULL DEFAULT 'trial'
+);
+CREATE UNIQUE INDEX subscriptions_stripe_subscription_id_key
+  ON public.subscriptions (stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;
+
+\ir ../../drizzle/migrations/0013_independent_recurring_contracts.sql
+
 BEGIN;
 
 DO $test$

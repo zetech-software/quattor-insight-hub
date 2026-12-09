@@ -11,7 +11,7 @@ import {
 const RETURN_URL = "https://quattor-insight-hub.lovable.app/assinatura";
 
 /**
- * Checkout preparado, comercialmente desligado.
+ * Checkout Stripe condicionado à homologação.
  * O navegador envia apenas o código interno do plano; preço, produto e ambiente
  * vêm sempre do catálogo no servidor. A chave do provedor nunca sai daqui.
  */
@@ -70,6 +70,9 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (plan.payment_mode !== "payment" && plan.payment_mode !== "subscription") {
+      return json({ error: "Modo de cobrança não configurado." }, 409);
+    }
     if (!plan.stripe_price_id) {
       return json({ error: "Plano sem preço configurado." }, 409);
     }
@@ -93,14 +96,14 @@ Deno.serve(async (req) => {
       }
 
       const { data: profile, error: profileError } = await supabase
-        .from("profiles").select("is_active").eq("user_id", user.id).maybeSingle();
+        .from("profiles").select("is_active, must_change_password").eq("user_id", user.id).maybeSingle();
       const { data: roles, error: roleError } = await supabase
         .from("user_roles").select("role").eq("user_id", user.id);
       const { data: pendingStaff, error: pendingError } = await supabase.rpc(
         "is_pending_staff_invitation", { _user_id: user.id },
       );
       if (profileError || roleError || pendingError) throw new Error("Não foi possível verificar a conta.");
-      if (pendingStaff === true || profile?.is_active !== true || !roles || roles.length !== 1 || roles[0].role !== "client") {
+      if (pendingStaff === true || profile?.is_active !== true || profile.must_change_password === true || !roles || roles.length !== 1 || roles[0].role !== "client") {
         return json({ error: "Use uma conta ativa de cliente para assinar.", code: "RECURRING_CLIENT_REQUIRED" }, 403);
       }
 
