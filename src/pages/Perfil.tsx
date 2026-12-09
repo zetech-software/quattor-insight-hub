@@ -26,6 +26,7 @@ const roleLabels: Record<string, string> = {
   admin: "Proprietário",
   manager: "Gestão",
   support: "Suporte",
+  tech: "Equipe Técnica",
   client: "Cliente",
 };
 
@@ -57,6 +58,7 @@ const empty: FormState = {
 const onlyDigits = (v: string) => v.replace(/\D/g, "");
 
 interface SubscriptionInfo {
+  id: string;
   plan_name: string;
   status: string;
   expires_at: string | null;
@@ -71,7 +73,7 @@ const formatDay = (iso: string | null | undefined) =>
 const Perfil = () => {
   const { user, role, refreshProfile } = useAuth();
   // Contas internas (Dono, Gestão, Suporte) veem apenas a própria conta, sem dados de empresa cliente.
-  const isStaff = role === "admin" || role === "manager" || role === "support";
+  const isStaff = role === "admin" || role === "manager" || role === "support" || role === "tech";
   const pageTitle = isStaff ? "Minha conta" : "Perfil";
   const [form, setForm] = useState<FormState>(empty);
   const [loading, setLoading] = useState(true);
@@ -79,8 +81,9 @@ const Perfil = () => {
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [isActive, setIsActive] = useState(true);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([]);
+  const [subscriptionsUnavailable, setSubscriptionsUnavailable] = useState(false);
+  const [cancelling, setCancelling] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -94,9 +97,10 @@ const Perfil = () => {
         .maybeSingle(),
       supabase
         .from("subscriptions")
-        .select("plan_name, plan_code, environment, status, expires_at, current_period_end, cancel_at_period_end, stripe_subscription_id")
+        .select("id, plan_name, plan_code, status, expires_at, current_period_end, cancel_at_period_end, stripe_subscription_id")
         .eq("user_id", user.id)
-        .maybeSingle(),
+        .eq("environment", import.meta.env.PROD ? "production" : "test")
+        .order("created_at", { ascending: false }),
     ]);
 
 
@@ -120,27 +124,19 @@ const Perfil = () => {
       setCreatedAt(p.created_at);
     }
 
-    // O nome comercial do plano vem do catálogo quando a assinatura tiver código.
-    const sub = subRes.data;
-    if (sub?.plan_code) {
-      const { data: plan } = await supabase
-        .from("subscription_plans")
-        .select("name")
-        .eq("code", sub.plan_code)
-        .eq("environment", sub.environment)
-        .maybeSingle();
-      setSubscription({
-        plan_name: plan?.name ?? sub.plan_name,
-        status: sub.status,
-        expires_at: sub.expires_at,
-        current_period_end: sub.current_period_end,
-        cancel_at_period_end: sub.cancel_at_period_end,
-        // Só assinatura cobrada pela Stripe renova sozinha.
-        renews: Boolean(sub.stripe_subscription_id),
-      });
-    } else {
-      setSubscription(sub ? { plan_name: sub.plan_name, status: sub.status, expires_at: sub.expires_at } : null);
-    }
+    setSubscriptionsUnavailable(Boolean(subRes.error));
+    const contracts = subRes.data ?? [];
+    const planCodes = [...new Set(contracts.flatMap((item) => item.plan_code ? [item.plan_code] : []))];
+    const catalogue = planCodes.length
+      ? await supabase.from("subscription_plans").select("code, name")
+        .eq("environment", import.meta.env.PROD ? "production" : "test").in("code", planCodes)
+      : { data: [] };
+    const commercialNames = new Map((catalogue.data ?? []).map(({ code, name }) => [code, name]));
+    setSubscriptions(contracts.map(({ stripe_subscription_id, plan_code, ...contract }) => ({
+      ...contract,
+      plan_name: (plan_code && commercialNames.get(plan_code)) || contract.plan_name,
+      renews: Boolean(stripe_subscription_id),
+    })));
     setLoading(false);
 
   }, [user]);
@@ -149,17 +145,17 @@ const Perfil = () => {
     void load();
   }, [load]);
 
-  const handleCancelRenewal = async () => {
-    setCancelling(true);
+  const handleCancelRenewal = async (subscriptionId: string) => {
+    setCancelling(subscriptionId);
     const { data, error } = await supabase.functions.invoke<{ cancelAtPeriodEnd?: boolean; accessUntil?: string | null }>(
       "cancel-subscription",
-      { body: {} },
+      { body: { subscriptionId } },
     );
-    setCancelling(false);
+    setCancelling(null);
     if (error || !data?.cancelAtPeriodEnd) {
       toast({
         title: "Não foi possível cancelar a renovação",
-        description: "Nada foi alterado. Tente novamente em alguns instantes.",
+        description: "Não foi possível confirmar o resultado. Atualize a página antes de tentar novamente.",
         variant: "destructive",
       });
       return;
@@ -365,17 +361,6 @@ const Perfil = () => {
                   <p className="text-muted-foreground text-xs">Perfil de acesso</p>
                   <p className="font-medium">{role ? roleLabels[role] ?? role : "—"}</p>
                 </div>
-                {!isStaff && (
-                  <div className="space-y-1">
-                    <p className="text-muted-foreground text-xs">Plano / assinatura</p>
-                    <p className="font-medium">
-                      {subscription
-                        ? `${subscription.plan_name} (${statusLabels[subscription.status] ?? subscription.status})`
-                        : "Sem assinatura registrada"}
-                    </p>
-                  </div>
-                )}
-
                 <div className="space-y-1">
                   <p className="text-muted-foreground text-xs">Cadastro</p>
                   <p className="font-medium font-mono">{formatDateTime(createdAt)}</p>
@@ -383,57 +368,61 @@ const Perfil = () => {
               </CardContent>
             </Card>
 
-            {!isStaff && subscription?.renews && subscription.status === "active" && (
+            {!isStaff && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base font-heading flex items-center gap-2">
                     <CreditCard className="h-4 w-4 text-primary" />
-                    Assinatura
+                    Minhas assinaturas
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-sm">
-                  <div className="space-y-1">
-                    <p className="font-medium">{subscription.plan_name}</p>
-                    {subscription.cancel_at_period_end ? (
-                      <p className="text-muted-foreground">
-                        Renovação cancelada.{" "}
-                        {formatDay(subscription.current_period_end)
-                          ? `Seu acesso continua até ${formatDay(subscription.current_period_end)}.`
-                          : "Seu acesso continua até o fim do período já pago."}
-                      </p>
-                    ) : (
-                      <p className="text-muted-foreground">
-                        {formatDay(subscription.current_period_end)
-                          ? `Renova automaticamente em ${formatDay(subscription.current_period_end)}.`
-                          : "Renova automaticamente ao fim de cada período."}
-                      </p>
-                    )}
-                  </div>
-                  {!subscription.cancel_at_period_end && (
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="outline" disabled={cancelling}>
-                          {cancelling && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
-                          Cancelar renovação
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Cancelar a renovação automática?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Não haverá nova cobrança.{" "}
-                            {formatDay(subscription.current_period_end)
-                              ? `Seu acesso continua até ${formatDay(subscription.current_period_end)}, fim do período já pago.`
-                              : "Seu acesso continua até o fim do período já pago."}
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Manter assinatura</AlertDialogCancel>
-                          <AlertDialogAction onClick={handleCancelRenewal}>Cancelar renovação</AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  )}
+                <CardContent className="divide-y text-sm">
+                  {subscriptionsUnavailable ? (
+                    <div className="space-y-2">
+                      <p role="alert">Não foi possível carregar as assinaturas.</p>
+                      <Button variant="outline" onClick={() => void load()}>Tentar novamente</Button>
+                    </div>
+                  ) : subscriptions.length === 0 ? (
+                    <p className="text-muted-foreground">Nenhuma assinatura neste ambiente.</p>
+                  ) : subscriptions.map((subscription) => {
+                    const date = formatDay(subscription.current_period_end ?? subscription.expires_at);
+                    const canCancel = subscription.renews && subscription.status === "active" && !subscription.cancel_at_period_end;
+                    return (
+                      <div key={subscription.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                        <div className="space-y-1">
+                          <p className="font-medium">{subscription.plan_name}</p>
+                          <Badge variant="outline">{statusLabels[subscription.status] ?? subscription.status}</Badge>
+                          {subscription.status === "active" && subscription.cancel_at_period_end ? (
+                            <p className="text-muted-foreground">Renovação cancelada.{date ? ` Acesso até ${date}.` : " Acesso até o fim do período pago."}</p>
+                          ) : date && (
+                            <p className="text-muted-foreground">{canCancel ? "Próxima renovação" : "Fim do período"}: {date}</p>
+                          )}
+                        </div>
+                        {canCancel && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="outline" disabled={cancelling !== null}>
+                                {cancelling === subscription.id && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                                Cancelar renovação
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Cancelar a renovação de {subscription.plan_name}?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Este contrato não será renovado. {date ? `Seu acesso continua até ${date}.` : "Seu acesso continua até o fim do período já pago."} As outras assinaturas não mudam.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Manter assinatura</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => void handleCancelRenewal(subscription.id)}>Cancelar renovação</AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
+                      </div>
+                    );
+                  })}
                 </CardContent>
               </Card>
             )}

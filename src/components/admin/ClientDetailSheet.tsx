@@ -10,6 +10,14 @@ import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateTime, formatLocalDate } from "@/lib/calculationExport";
 
+export interface ClientSubscription {
+  id: string;
+  plan_name: string;
+  status: string;
+  expires_at: string | null;
+  manual: boolean;
+}
+
 export interface ClientDetailTarget {
   user_id: string;
   full_name: string | null;
@@ -20,8 +28,7 @@ export interface ClientDetailTarget {
   phone: string | null;
   is_active: boolean;
   created_at: string;
-  plan_name: string | null;
-  sub_status: string | null;
+  subscriptions: ClientSubscription[];
   calc_count: number;
 }
 
@@ -34,7 +41,7 @@ interface Props {
   /** Somente o Dono edita os dados cadastrais do cliente. */
   canEditClient?: boolean;
   onToggleActive: (userId: string, currentActive: boolean) => void;
-  onUpdatePlan: (userId: string, planName: string) => void;
+  onUpdatePlan: (userId: string, subscriptionId: string, planName: string) => void;
   onClientSaved?: () => void;
 }
 
@@ -200,7 +207,7 @@ export function ClientDetailSheet({
 
   if (!client) return null;
 
-  const hasSubscription = Boolean(client.plan_name && client.sub_status);
+  const manual = canManagePlans && client.subscriptions.length === 1 && client.subscriptions[0].manual ? client.subscriptions[0] : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -320,12 +327,17 @@ export function ClientDetailSheet({
           <Separator />
 
           <div>
-            <p className="text-xs font-semibold uppercase text-muted-foreground mb-2">Plano / assinatura</p>
-            <p className="text-sm font-medium">
-              {hasSubscription
-                ? `${client.plan_name} (${statusLabels[client.sub_status as string] ?? client.sub_status})`
-                : "Sem assinatura registrada"}
-            </p>
+            <p className="text-xs font-semibold uppercase text-muted-foreground mb-2">Assinaturas</p>
+            {client.subscriptions.length ? (
+              <ul className="space-y-2 text-sm">
+                {client.subscriptions.map((contract) => (
+                  <li key={contract.id}>
+                    <p className="font-medium">{contract.plan_name} ({statusLabels[contract.status] ?? contract.status})</p>
+                    {contract.expires_at && <p className="text-xs text-muted-foreground">Acesso até {formatDateTime(contract.expires_at)}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm font-medium">Sem assinatura registrada</p>}
           </div>
 
           <Separator />
@@ -372,7 +384,7 @@ export function ClientDetailSheet({
             )}
           </div>
 
-          {(canManageClients || canManagePlans) && (
+          {(canManageClients || manual) && (
             <>
               <Separator />
               <div className="space-y-2">
@@ -391,13 +403,13 @@ export function ClientDetailSheet({
                     )}
                   </Button>
                 )}
-                {canManagePlans && (
+                {manual && (
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, "Básico")}>
-                      Plano Básico
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, manual.id, "Básico")}>
+                      Plano manual Básico
                     </Button>
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, "Premium")}>
-                      Plano Premium
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onUpdatePlan(client.user_id, manual.id, "Premium")}>
+                      Plano manual Premium
                     </Button>
                   </div>
                 )}

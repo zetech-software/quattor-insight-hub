@@ -90,7 +90,13 @@ const ResetPassword = () => {
     // senão o primeiro login cairia de novo na tela "Definir nova senha".
     const { error: flagError } = await supabase.rpc("clear_must_change_password");
     if (flagError) {
-      console.error("[ResetPassword] clear_must_change_password falhou:", flagError);
+      setLoading(false);
+      toast({
+        title: "Senha salva, mas o acesso ainda não foi liberado",
+        description: "Fale com o responsável pela conta para conferir o convite.",
+        variant: "destructive",
+      });
+      return;
     }
 
     // Encerra a sessão temporária do link e devolve o usuário ao login.

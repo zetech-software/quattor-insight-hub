@@ -107,6 +107,7 @@ function flow(existing) {
       listUsers: async () => ({ data: { users: existing ? [{ id, email: "fixture@example.test" }] : [] }, error: null }),
       createUser: async (values) => { records.push(values); return { data: { user: { id } }, error: null }; },
     } },
+    rpc: async () => ({ data: false, error: null }),
     from: (table) => ({
       select: () => ({ eq: () => ({ data: [{ role: "client" }], error: null }) }),
       upsert: async (row) => { writes.push([table, row]); return { error: null }; },

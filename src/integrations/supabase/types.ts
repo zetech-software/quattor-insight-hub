@@ -117,6 +117,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          environment: string
           file_name: string | null
           file_url: string | null
           id: string
@@ -133,6 +134,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          environment?: string
           file_name?: string | null
           file_url?: string | null
           id?: string
@@ -148,6 +150,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          environment?: string
           file_name?: string | null
           file_url?: string | null
           id?: string
@@ -292,6 +295,31 @@ export type Database = {
         }
         Relationships: []
       }
+      recurring_checkout_holds: {
+        Row: {
+          environment: string
+          expires_at: string
+          id: string
+          product_family: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          environment: string
+          expires_at: string
+          id?: string
+          product_family: string
+          user_id: string
+        }
+        Update: {
+          environment?: string
+          expires_at?: string
+          id?: string
+          product_family?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       regina_interactions: {
         Row: {
           created_at: string
@@ -319,6 +347,34 @@ export type Database = {
           question?: string
           status?: Database["public"]["Enums"]["regina_interaction_status"]
           topic?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      staff_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          initial_password_hash: string | null
+          invited_by: string
+          invited_role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          initial_password_hash?: string | null
+          invited_by: string
+          invited_role: string
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          initial_password_hash?: string | null
+          invited_by?: string
+          invited_role?: string
           user_id?: string
         }
         Relationships: []
@@ -397,6 +453,7 @@ export type Database = {
           id: string
           plan_code: string | null
           plan_name: string
+          product_family: string | null
           starts_at: string
           status: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id: string | null
@@ -419,6 +476,7 @@ export type Database = {
           id?: string
           plan_code?: string | null
           plan_name?: string
+          product_family?: never
           starts_at?: string
           status?: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id?: string | null
@@ -440,6 +498,7 @@ export type Database = {
           id?: string
           plan_code?: string | null
           plan_name?: string
+          product_family?: never
           starts_at?: string
           status?: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id?: string | null
@@ -657,12 +716,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_dashboard_stats: { Args: { _days: number }; Returns: Json }
+      admin_dashboard_usage_clients: {
+        Args: { _as_of: string; _days: number; _page: number }
+        Returns: Json
+      }
+      calculation_history_page: {
+        Args: {
+          p_before_created_at?: string
+          p_before_id?: string
+          p_limit?: number
+          p_search?: string
+        }
+        Returns: Json
+      }
+      calculation_history_stats: { Args: { p_search?: string }; Returns: Json }
       clear_must_change_password: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
       has_admin_area_access: { Args: { _user_id: string }; Returns: boolean }
-      has_paid_plan_access: { Args: { _plan_code: string }; Returns: boolean }
+      has_paid_plan_access:
+        | { Args: { _plan_code: string }; Returns: boolean }
+        | {
+            Args: { _environment: string; _plan_code: string }
+            Returns: boolean
+          }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -671,9 +750,36 @@ export type Database = {
         Returns: boolean
       }
       has_staff_read_access: { Args: { _user_id: string }; Returns: boolean }
+      is_pending_staff_invitation: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
+      recurring_product_family: {
+        Args: { _plan_code: string }
+        Returns: string
+      }
+      register_staff_invitation: {
+        Args: {
+          _actor: string
+          _email: string
+          _full_name: string
+          _nonce: string
+          _recipient: string
+          _role: string
+        }
+        Returns: undefined
+      }
+      reserve_recurring_checkout: {
+        Args: { _environment: string; _plan_code: string; _user_id: string }
+        Returns: string
+      }
+      staff_invitation_preflight: {
+        Args: { _actor: string; _email: string }
+        Returns: string
+      }
     }
     Enums: {
-      app_role: "admin" | "client" | "manager" | "support"
+      app_role: "admin" | "client" | "manager" | "support" | "tech"
       regina_interaction_status: "pendente" | "respondida" | "falha"
       subscription_status: "active" | "trial" | "expired" | "cancelled"
       ticket_priority: "baixa" | "normal" | "alta" | "urgente"
@@ -810,7 +916,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "client", "manager", "support"],
+      app_role: ["admin", "client", "manager", "support", "tech"],
       regina_interaction_status: ["pendente", "respondida", "falha"],
       subscription_status: ["active", "trial", "expired", "cancelled"],
       ticket_priority: ["baixa", "normal", "alta", "urgente"],

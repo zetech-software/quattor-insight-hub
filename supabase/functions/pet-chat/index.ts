@@ -82,13 +82,14 @@ Deno.serve(async (req) => {
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
-    const { data: roleRows } = await userClient
+    const { data: roleRows, error: rolesError } = await userClient
       .from("user_roles")
       .select("role")
       .eq("user_id", userData.user.id);
-    if ((roleRows ?? []).some((r: { role: string }) => r.role === "admin")) {
+    if (rolesError || !roleRows?.length) return unauthorized();
+    if (roleRows.some((r: { role: string }) => r.role === "admin" || r.role === "tech")) {
       return new Response(
-        JSON.stringify({ error: "A Regina não está disponível para o perfil administrador." }),
+        JSON.stringify({ error: "Este perfil acompanha a Regina pelo painel interno." }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
