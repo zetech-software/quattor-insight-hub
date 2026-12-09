@@ -6,14 +6,14 @@ Nenhuma senha é registrada neste documento nem em qualquer arquivo do projeto.
 Página de apoio (só em desenvolvimento): `/dev/perfis`. Ela não faz login,
 não guarda senha e não altera permissões — apenas indica a conta e as rotas.
 
-## Admin — admin@qu4ttuor.com.br (`admin`)
+## Admin — acesso individual de cada sócio (`admin`)
 
 Rotas: `/admin`, `/admin/clientes`, `/admin/relatorios`, `/`, `/historico`, `/regina`.
 
 Vê tudo e pode executar ações sensíveis: convidar cliente, ativar/desativar qualquer
 conta, alterar plano e assinatura, excluir contas e cálculos, alterar permissões.
 
-## Gestão — suporte@qu4ttuor.com.br (`manager`)
+## Gestão — sem conta ativa (`manager`)
 
 Rotas: `/admin`, `/admin/clientes`, `/admin/relatorios`, `/`, `/historico`, `/regina`.
 
@@ -23,7 +23,7 @@ Não pode: alterar plano/assinatura, excluir contas ou cálculos, alterar permis
 nem executar qualquer ação sobre conta Admin ou Gestão. Os bloqueios valem também
 no servidor (função `manage-clients` e políticas do banco), não só na tela.
 
-## Cliente — enzo@zeregistra.com.br (`client`)
+## Cliente — sem conta ativa (`client`)
 
 Rotas: `/`, `/historico`, `/regina`.
 

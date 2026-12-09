@@ -18,7 +18,7 @@ type Perfil = {
 const PERFIS: Perfil[] = [
   {
     nome: "Admin",
-    email: "admin@qu4ttuor.com.br",
+    email: "(acesso individual de cada sócio)",
     papel: "admin",
     descricao: "Acesso total ao sistema, incluindo ações sensíveis.",
     rotasLiberadas: ["/admin", "/admin/clientes", "/admin/relatorios", "/", "/historico", "/regina"],
@@ -51,7 +51,7 @@ const PERFIS: Perfil[] = [
   },
   {
     nome: "Suporte",
-    email: "suporte@qu4ttuor.com.br",
+    email: "(sem conta ativa)",
     papel: "support",
     descricao: "Monitora a plataforma nas mesmas telas do Dono, sem ações de propriedade.",
     rotasLiberadas: ["/", "/historico", "/regina", "/admin", "/admin/clientes", "/admin/relatorios"],
@@ -70,7 +70,7 @@ const PERFIS: Perfil[] = [
   },
   {
     nome: "Cliente",
-    email: "enzo@zeregistra.com.br",
+    email: "(sem conta ativa)",
     papel: "client",
     descricao: "Vê apenas a própria operação. Nenhum bloco administrativo no menu.",
     rotasLiberadas: ["/", "/historico", "/regina"],
