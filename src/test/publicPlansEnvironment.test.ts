@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
-import { fetchPublicPlans } from "@/lib/subscriptionPlans";
+import { fetchPublicPlans, isSinglePurchase } from "@/lib/subscriptionPlans";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
@@ -15,6 +15,14 @@ describe("catalog request environment", () => {
     invoke.mockResolvedValue({ data: { plans: [], environment, billingReady: false }, error: null });
     await fetchPublicPlans();
     expect(invoke).toHaveBeenCalledWith(`public-plans?env=${environment}`, { method: "GET" });
+  });
+});
+
+describe("catalog billing labels", () => {
+  it("only explicit purchase mode displays payment as one-time", () => {
+    expect(isSinglePurchase({ payment_mode: "payment" })).toBe(true);
+    expect(isSinglePurchase({ payment_mode: "subscription" })).toBe(false);
+    expect(isSinglePurchase({})).toBe(false);
   });
 });
 
@@ -37,7 +45,27 @@ describe("public catalog handler environments", () => {
     const response = await handler(new Request(`https://example.test/public-plans${input ? `?env=${input}` : ""}`));
     expect(response.status).toBe(200);
     expect((await response.json()).environment).toBe(expected);
+    expect(query.select).toHaveBeenCalledWith(expect.stringContaining("payment_mode"));
+    expect(query.select.mock.calls[0][0]).not.toContain("stripe_price_id");
     expect(query.eq).toHaveBeenCalledWith("environment", expected);
     expect(query.eq).toHaveBeenCalledWith("is_active", true);
   });
+});
+it.each([
+  ["POST", "?env=production", 405],
+  ["GET", "?env=unknown", 400],
+])("rejeita requisição %s %s antes de consultar o banco", async (method, suffix, status) => {
+  let handler: ((req: Request) => Promise<Response>) | undefined;
+  const createClient = vi.fn();
+  const output = ts.transpileModule(readFileSync("supabase/functions/public-plans/index.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Script(output).runInContext(createContext({
+    exports: {}, Request, Response, URL, console,
+    require: () => ({ createClient, corsHeaders: {} }),
+    Deno: { serve: (fn: typeof handler) => { handler = fn; }, env: { get: () => "fixture" } },
+  }));
+  if (!handler) throw new Error("Handler não registrado");
+  expect((await handler(new Request(`https://example.test/public-plans${suffix}`, { method }))).status).toBe(status);
+  expect(createClient).not.toHaveBeenCalled();
 });

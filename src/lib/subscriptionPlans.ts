@@ -10,6 +10,7 @@ export interface PublicPlan {
   description: string | null;
   features: string[];
   billing_period: "mensal" | "anual";
+  payment_mode?: "payment" | "subscription";
   amount_cents: number | null;
   currency: string;
   is_recommended: boolean;
@@ -20,36 +21,52 @@ export interface PublicPlansResult {
   plans: PublicPlan[];
   billingReady: boolean;
   environment: "test" | "production";
+  unavailable?: true;
 }
 
 export const catalogEnvironment = (): "test" | "production" =>
   import.meta.env.PROD ? "production" : "test";
 
 export async function fetchPublicPlans(): Promise<PublicPlansResult> {
-  const { data, error } = await supabase.functions.invoke<PublicPlansResult>(`public-plans?env=${catalogEnvironment()}`, {
-    method: "GET",
-  });
-
-  if (error || !data) {
-    return { plans: [], billingReady: false, environment: catalogEnvironment() };
+  const environment = catalogEnvironment();
+  const unavailable = { plans: [], billingReady: false, environment, unavailable: true } as const;
+  try {
+    const { data, error } = await supabase.functions.invoke<PublicPlansResult>(`public-plans?env=${environment}`, {
+      method: "GET",
+    });
+    if (error || !Array.isArray(data?.plans) || data.environment !== environment) {
+      return { ...unavailable, plans: [] };
+    }
+    return { plans: data.plans, billingReady: data.billingReady === true, environment };
+  } catch {
+    return { ...unavailable, plans: [] };
   }
-  return {
-    plans: data.plans ?? [],
-    billingReady: Boolean(data.billingReady),
-    environment: data.environment ?? catalogEnvironment(),
-  };
 }
+
+type CheckoutFailure = "billing_disabled" | "unavailable";
+type CheckoutResult = { ok: true; url: string } | { ok: false; reason: CheckoutFailure };
 
 /** Abre o Checkout hospedado pela Stripe e devolve o endereço da sessão. */
 export async function startCheckout(
   planCode: string,
   environment: "test" | "production",
-): Promise<string | null> {
-  const { data, error } = await supabase.functions.invoke<{ url?: string }>("create-checkout", {
-    body: { planCode, environment: environment === "production" ? "live" : "sandbox" },
-  });
-  if (error || !data?.url) return null;
-  return data.url;
+): Promise<CheckoutResult> {
+  try {
+    const { data, error } = await supabase.functions.invoke<{ url?: string }>("create-checkout", {
+      body: { planCode, environment: environment === "production" ? "live" : "sandbox" },
+    });
+    if (!error && data?.url) return { ok: true, url: data.url };
+    const response = error?.context;
+    if (response instanceof Response) {
+      const body = await response.json();
+      if (response.status === 503 && body?.reason === "billing_disabled") {
+        return { ok: false, reason: "billing_disabled" };
+      }
+    }
+  } catch {
+    // Erros de rede e respostas não reconhecidas usam a mesma mensagem segura.
+  }
+  return { ok: false, reason: "unavailable" };
 }
 
 export function formatPlanPrice(plan: PublicPlan): string | null {
@@ -63,4 +80,9 @@ export function formatPlanPrice(plan: PublicPlan): string | null {
   } catch {
     return value.toFixed(2);
   }
+}
+
+/** O catálogo dita o modo real; versões antigas sem payment_mode são tratadas como recorrentes. */
+export function isSinglePurchase(plan: Pick<PublicPlan, "payment_mode">): boolean {
+  return plan.payment_mode === "payment";
 }

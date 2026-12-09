@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,10 +10,17 @@ import {
   fetchPublicPlans,
   formatPlanPrice,
   startCheckout,
+  isSinglePurchase,
 } from "@/lib/subscriptionPlans";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 
 type Period = "mensal" | "anual";
+
+const checkoutMessages = {
+  billing_disabled: "Os pagamentos ainda não estão disponíveis.",
+  unavailable: "Tente novamente em alguns instantes.",
+};
 
 const benefits = [
   "Cálculo de recebimento de diesel conforme a norma, com laudo pronto para conferência",
@@ -23,34 +30,43 @@ const benefits = [
 ];
 
 const Assinatura = () => {
+  const { session, role, loading: sessionLoading } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [billingReady, setBillingReady] = useState(false);
   const [period, setPeriod] = useState<Period>("mensal");
   const [environment, setEnvironment] = useState<"test" | "production">("test");
   const [startingPlan, setStartingPlan] = useState<string | null>(null);
+  const starting = useRef(false);
   const [searchParams] = useSearchParams();
+  const isClient = session && role === "client";
   const checkoutResult = searchParams.get("checkout");
 
-  const handleSubscribe = async (planCode: string) => {
-    setStartingPlan(planCode);
-    const url = await startCheckout(planCode, environment);
-    if (!url) {
+  const handleSubscribe = async (plan: PublicPlan) => {
+    if (starting.current) return;
+    starting.current = true;
+    setStartingPlan(plan.code);
+    const result = await startCheckout(plan.code, environment);
+    if (result.ok === false) {
+      starting.current = false;
       setStartingPlan(null);
       toast({
         title: "Não foi possível iniciar o pagamento",
-        description: "Tente novamente em alguns instantes.",
+        description: checkoutMessages[result.reason],
         variant: "destructive",
       });
       return;
     }
-    window.location.assign(url);
+    window.location.assign(result.url);
   };
 
   useEffect(() => {
     let cancelled = false;
     fetchPublicPlans().then((result) => {
       if (cancelled) return;
+      setUnavailable(result.unavailable === true);
       setPlans(result.plans);
       setBillingReady(result.billingReady);
       setEnvironment(result.environment);
@@ -59,17 +75,17 @@ const Assinatura = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
 
   const periodsAvailable = useMemo(
-    () => Array.from(new Set(plans.map((p) => p.billing_period))),
+    () => Array.from(new Set(plans.filter((p) => !isSinglePurchase(p)).map((p) => p.billing_period))),
     [plans],
   );
 
   const visiblePlans = useMemo(
     () =>
       periodsAvailable.length > 1
-        ? plans.filter((p) => p.billing_period === period)
+        ? plans.filter((p) => isSinglePurchase(p) || p.billing_period === period)
         : plans,
     [plans, period, periodsAvailable],
   );
@@ -80,7 +96,7 @@ const Assinatura = () => {
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
           <img src={logo} alt="Qu4ttuor Consultoria" className="h-9" />
           <Button asChild variant="outline" size="sm">
-            <Link to="/login">Entrar</Link>
+            <Link to={isClient ? "/perfil" : session ? "/admin" : "/login"}>{session ? "Minha conta" : "Entrar"}</Link>
           </Button>
         </div>
       </header>
@@ -89,18 +105,26 @@ const Assinatura = () => {
         {checkoutResult === "sucesso" && (
           <Card className="border-primary">
             <CardHeader>
-              <CardTitle className="font-heading text-lg">Pagamento recebido</CardTitle>
+              <CardTitle className="font-heading text-lg">Aguardando a confirmação do pagamento</CardTitle>
               <CardDescription>
-                Assim que a confirmação chegar, enviaremos as instruções de acesso para o seu e-mail.
+                {isClient
+                  ? "A liberação é feita após a confirmação da Stripe. Consulte seu Perfil ou Meus conteúdos."
+                  : "O retorno do checkout ainda não confirma a compra. Se você não tiver acesso à sua conta, fale com a Qu4ttuor e tenha o comprovante em mãos."}
               </CardDescription>
             </CardHeader>
+            {isClient && (
+              <CardContent className="flex flex-wrap gap-2">
+                <Button asChild variant="outline"><Link to="/perfil">Ver Perfil</Link></Button>
+                <Button asChild variant="outline"><Link to="/conteudos">Meus conteúdos</Link></Button>
+              </CardContent>
+            )}
           </Card>
         )}
         {checkoutResult === "cancelado" && (
           <Card>
             <CardHeader>
               <CardTitle className="font-heading text-lg">Pagamento não concluído</CardTitle>
-              <CardDescription>Nada foi cobrado. Você pode escolher um plano quando quiser.</CardDescription>
+              <CardDescription>Você saiu do checkout. Se já enviou um pagamento, confira o comprovante antes de tentar novamente.</CardDescription>
             </CardHeader>
           </Card>
         )}
@@ -135,6 +159,7 @@ const Assinatura = () => {
                     key={option}
                     size="sm"
                     variant={period === option ? "default" : "ghost"}
+                    aria-pressed={period === option}
                     onClick={() => setPeriod(option)}
                   >
                     {option === "mensal" ? "Mensal" : "Anual"}
@@ -145,9 +170,22 @@ const Assinatura = () => {
           </div>
 
           {loading ? (
-            <div className="flex justify-center py-12">
+            <div className="flex justify-center py-12" role="status" aria-label="Carregando planos">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
+          ) : unavailable ? (
+            <Card className="max-w-2xl mx-auto">
+              <CardHeader role="alert">
+                <CardTitle className="font-heading text-xl">Não foi possível carregar os planos</CardTitle>
+                <CardDescription>Tente novamente para consultar as opções disponíveis.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button variant="outline" onClick={() => {
+                  setLoading(true);
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}>Tentar novamente</Button>
+              </CardContent>
+            </Card>
           ) : visiblePlans.length === 0 ? (
             <Card className="max-w-2xl mx-auto">
               <CardHeader>
@@ -177,7 +215,7 @@ const Assinatura = () => {
                       <p className="text-2xl font-bold font-heading">
                         {price ?? "—"}
                         <span className="text-sm font-normal text-muted-foreground">
-                          {plan.billing_period === "anual" ? " /ano" : " /mês"}
+                          {isSinglePurchase(plan) ? " · pagamento único" : plan.billing_period === "anual" ? " /ano" : " /mês"}
                         </span>
                       </p>
                     </CardHeader>
@@ -192,11 +230,11 @@ const Assinatura = () => {
                       </ul>
                       <Button
                         className="w-full"
-                        disabled={!billingReady || startingPlan !== null}
-                        onClick={() => handleSubscribe(plan.code)}
+                        disabled={!billingReady || price === null || startingPlan !== null || sessionLoading}
+                        onClick={() => handleSubscribe(plan)}
                       >
                         {startingPlan === plan.code && <Loader2 className="h-4 w-4 animate-spin" />}
-                        {billingReady ? "Assinar" : "Assinatura em breve"}
+                        {!billingReady ? "Em breve" : price === null ? "Preço indisponível" : isSinglePurchase(plan) ? "Comprar" : "Assinar"}
                       </Button>
                     </CardContent>
                   </Card>

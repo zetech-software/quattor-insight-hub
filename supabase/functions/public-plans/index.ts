@@ -18,9 +18,14 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
+  if (req.method !== "GET") return json({ error: "Método não permitido." }, 405);
+
   try {
     const url = new URL(req.url);
     const rawEnv = url.searchParams.get("env");
+    if (rawEnv && !["production", "live", "test", "sandbox"].includes(rawEnv)) {
+      return json({ error: "Ambiente do catálogo inválido." }, 400);
+    }
     const environment = rawEnv === "production" || rawEnv === "live" ? "production" : "test";
 
     const backendUrl = Deno.env.get("SUPABASE_URL");
@@ -34,7 +39,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await supabase
       .from("subscription_plans")
-      .select("code, name, description, features, billing_period, amount_cents, currency, is_recommended, sort_order")
+      .select("code, name, description, features, payment_mode, billing_period, amount_cents, currency, is_recommended, sort_order")
       .eq("is_active", true)
       .eq("environment", environment)
       .order("sort_order", { ascending: true });

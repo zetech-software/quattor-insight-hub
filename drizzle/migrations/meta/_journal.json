@@ -78,6 +78,27 @@
       "when": 1796772067722,
       "tag": "0010_create_content_items_and_paid_access",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796772067723,
+      "tag": "0011_admin_dashboard_aggregates",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796772067724,
+      "tag": "0012_admin_dashboard_usage_drilldown",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796772067725,
+      "tag": "0013_calculation_history_pagination",
+      "breakpoints": true
     }
   ]
 }
