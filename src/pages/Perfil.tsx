@@ -5,7 +5,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Loader2, Save, UserCircle } from "lucide-react";
+import { Building2, CreditCard, Loader2, Save, UserCircle } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -45,6 +56,18 @@ const empty: FormState = {
 
 const onlyDigits = (v: string) => v.replace(/\D/g, "");
 
+interface SubscriptionInfo {
+  plan_name: string;
+  status: string;
+  expires_at: string | null;
+  current_period_end?: string | null;
+  cancel_at_period_end?: boolean;
+  renews?: boolean;
+}
+
+const formatDay = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
+
 const Perfil = () => {
   const { user, role, refreshProfile } = useAuth();
   // Contas internas (Dono, Gestão, Suporte) veem apenas a própria conta, sem dados de empresa cliente.
@@ -56,7 +79,8 @@ const Perfil = () => {
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [isActive, setIsActive] = useState(true);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const [subscription, setSubscription] = useState<{ plan_name: string; status: string; expires_at: string | null } | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -70,7 +94,7 @@ const Perfil = () => {
         .maybeSingle(),
       supabase
         .from("subscriptions")
-        .select("plan_name, plan_code, environment, status, expires_at")
+        .select("plan_name, plan_code, environment, status, expires_at, current_period_end, cancel_at_period_end, stripe_subscription_id")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
@@ -109,9 +133,13 @@ const Perfil = () => {
         plan_name: plan?.name ?? sub.plan_name,
         status: sub.status,
         expires_at: sub.expires_at,
+        current_period_end: sub.current_period_end,
+        cancel_at_period_end: sub.cancel_at_period_end,
+        // Só assinatura cobrada pela Stripe renova sozinha.
+        renews: Boolean(sub.stripe_subscription_id),
       });
     } else {
-      setSubscription(sub ?? null);
+      setSubscription(sub ? { plan_name: sub.plan_name, status: sub.status, expires_at: sub.expires_at } : null);
     }
     setLoading(false);
 
@@ -120,6 +148,31 @@ const Perfil = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleCancelRenewal = async () => {
+    setCancelling(true);
+    const { data, error } = await supabase.functions.invoke<{ cancelAtPeriodEnd?: boolean; accessUntil?: string | null }>(
+      "cancel-subscription",
+      { body: {} },
+    );
+    setCancelling(false);
+    if (error || !data?.cancelAtPeriodEnd) {
+      toast({
+        title: "Não foi possível cancelar a renovação",
+        description: "Nada foi alterado. Tente novamente em alguns instantes.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const until = formatDay(data.accessUntil);
+    toast({
+      title: "Renovação cancelada",
+      description: until
+        ? `Seu acesso continua até ${until}. Não haverá nova cobrança.`
+        : "Seu acesso continua até o fim do período já pago. Não haverá nova cobrança.",
+    });
+    await load();
+  };
 
   const setField = (key: keyof FormState, value: string) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -329,6 +382,61 @@ const Perfil = () => {
                 </div>
               </CardContent>
             </Card>
+
+            {!isStaff && subscription?.renews && subscription.status === "active" && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base font-heading flex items-center gap-2">
+                    <CreditCard className="h-4 w-4 text-primary" />
+                    Assinatura
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-sm">
+                  <div className="space-y-1">
+                    <p className="font-medium">{subscription.plan_name}</p>
+                    {subscription.cancel_at_period_end ? (
+                      <p className="text-muted-foreground">
+                        Renovação cancelada.{" "}
+                        {formatDay(subscription.current_period_end)
+                          ? `Seu acesso continua até ${formatDay(subscription.current_period_end)}.`
+                          : "Seu acesso continua até o fim do período já pago."}
+                      </p>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        {formatDay(subscription.current_period_end)
+                          ? `Renova automaticamente em ${formatDay(subscription.current_period_end)}.`
+                          : "Renova automaticamente ao fim de cada período."}
+                      </p>
+                    )}
+                  </div>
+                  {!subscription.cancel_at_period_end && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="outline" disabled={cancelling}>
+                          {cancelling && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                          Cancelar renovação
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Cancelar a renovação automática?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Não haverá nova cobrança.{" "}
+                            {formatDay(subscription.current_period_end)
+                              ? `Seu acesso continua até ${formatDay(subscription.current_period_end)}, fim do período já pago.`
+                              : "Seu acesso continua até o fim do período já pago."}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Manter assinatura</AlertDialogCancel>
+                          <AlertDialogAction onClick={handleCancelRenewal}>Cancelar renovação</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             <div className="flex justify-end">
               <Button onClick={handleSave} disabled={saving}>

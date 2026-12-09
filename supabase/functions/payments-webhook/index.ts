@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type StripeEnv, catalogEnvironment, isBillingEnabled, verifyWebhook } from "../_shared/stripe.ts";
+import { type StripeEnv, catalogEnvironment, createStripeClient, isBillingEnabled, verifyWebhook } from "../_shared/stripe.ts";
 import { provisionClient } from "../_shared/provisionClient.ts";
 
 let _supabase: ReturnType<typeof createClient> | null = null;
@@ -16,37 +16,59 @@ function getSupabase() {
 const toIso = (seconds: unknown) =>
   typeof seconds === "number" ? new Date(seconds * 1000).toISOString() : null;
 
-async function updateSubscriptionFromStripe(subscription: any, env: "test" | "production") {
+const statusMap: Record<string, "active" | "trial" | "expired" | "cancelled"> = {
+  trialing: "trial",
+  active: "active",
+  past_due: "active",
+  canceled: "cancelled",
+  unpaid: "expired",
+  incomplete: "trial",
+  incomplete_expired: "expired",
+  paused: "expired",
+};
+
+/**
+ * Situação da assinatura conforme a Stripe. A renovação automática chega aqui a
+ * cada período: o período pago avança e a assinatura segue ativa. Com o
+ * cancelamento agendado, a assinatura continua ativa até o fim do período pago.
+ */
+function subscriptionFields(subscription: any) {
   const item = subscription.items?.data?.[0];
   const periodStart = item?.current_period_start ?? subscription.current_period_start;
   const periodEnd = item?.current_period_end ?? subscription.current_period_end;
-
-  const statusMap: Record<string, string> = {
-    trialing: "trial",
-    active: "active",
-    past_due: "active",
-    canceled: "cancelled",
-    unpaid: "expired",
-    incomplete: "trial",
-    incomplete_expired: "expired",
-    paused: "expired",
+  return {
+    status: statusMap[subscription.status] ?? "active",
+    billing_period: item?.price?.recurring?.interval === "year" ? "anual" : "mensal",
+    stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : null,
+    stripe_product_id: typeof item?.price?.product === "string" ? item.price.product : null,
+    stripe_price_id: item?.price?.lookup_key ?? item?.price?.id ?? null,
+    current_period_start: toIso(periodStart),
+    current_period_end: toIso(periodEnd),
+    cancel_at_period_end: subscription.cancel_at_period_end === true || typeof subscription.cancel_at === "number",
+    cancelled_at: subscription.canceled_at ? toIso(subscription.canceled_at) : null,
   };
+}
 
-  await getSupabase()
+async function updateSubscriptionFromStripe(subscription: any, env: "test" | "production") {
+  const { error } = await getSupabase()
     .from("subscriptions")
-    .update({
-      status: statusMap[subscription.status] ?? "active",
-      billing_period: item?.price?.recurring?.interval === "year" ? "anual" : "mensal",
-      stripe_customer_id: subscription.customer ?? null,
-      stripe_product_id: item?.price?.product ?? null,
-      stripe_price_id: item?.price?.lookup_key ?? item?.price?.id ?? null,
-      current_period_start: toIso(periodStart),
-      current_period_end: toIso(periodEnd),
-      cancel_at_period_end: subscription.cancel_at_period_end ?? false,
-      cancelled_at: subscription.canceled_at ? toIso(subscription.canceled_at) : null,
-      environment: env,
-    })
+    .update({ ...subscriptionFields(subscription), environment: env })
     .eq("stripe_subscription_id", subscription.id);
+  if (error) throw new Error(`subscription sync failed: ${error.message}`);
+}
+
+/** Encerra de imediato a assinatura Diesel anterior quando o cliente troca de faixa. */
+async function cancelPreviousSubscription(env: StripeEnv, stripeSubscriptionId: string) {
+  const stripe = createStripeClient(env);
+  try {
+    const previous = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    if (previous.status === "canceled" || previous.status === "incomplete_expired") return;
+  } catch (e) {
+    if ((e as { code?: string }).code === "resource_missing") return;
+    throw e;
+  }
+  await stripe.subscriptions.cancel(stripeSubscriptionId);
+  console.log("assinatura Diesel anterior encerrada na troca de faixa");
 }
 
 Deno.serve(async (req) => {
@@ -152,7 +174,32 @@ Deno.serve(async (req) => {
                 status: "active" as const,
               };
               if (typeof session.subscription === "string") {
-                await provisionClient({ ...base, stripeSubscriptionId: session.subscription });
+                // O período pago vem da própria assinatura na Stripe. Se a leitura
+                // falhar, o acesso é liberado assim mesmo e o período chega no
+                // próximo aviso da assinatura.
+                let details: ReturnType<typeof subscriptionFields> | null = null;
+                try {
+                  details = subscriptionFields(
+                    await createStripeClient(env).subscriptions.retrieve(session.subscription),
+                  );
+                } catch (e) {
+                  console.error("leitura da assinatura falhou:", (e as Error).message);
+                }
+                await provisionClient({
+                  ...base,
+                  stripeSubscriptionId: session.subscription,
+                  ...(details
+                    ? {
+                        status: details.status,
+                        billingPeriod: details.billing_period,
+                        stripeProductId: details.stripe_product_id,
+                        stripePriceId: details.stripe_price_id,
+                        currentPeriodStart: details.current_period_start,
+                        currentPeriodEnd: details.current_period_end,
+                      }
+                    : {}),
+                  cancelStripeSubscription: (previousId: string) => cancelPreviousSubscription(env, previousId),
+                });
               } else {
                 // Pagamento único: acesso de 30 dias em registro próprio.
                 // A assinatura recorrente do cliente não é alterada.

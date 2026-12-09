@@ -1,5 +1,13 @@
 # Stripe homologation
 
+## Diesel and cancellation rules (2026-12-09)
+- [x] One Diesel subscription per customer (tier switch cancels the previous one at Stripe), period synced from Stripe on renewal, customer cancellation on Perfil keeping access until period end; 23 rule tests pass; sandbox purchase + cancellation checked on /perfil.
+- [ ] Owner decision: tier switch ends the previous Diesel subscription immediately with no refund or credit for unused days.
+- [ ] Owner to confirm the live restricted Stripe key can read, update and cancel subscriptions (only the test key was exercised).
+- [ ] Diesel tier switch not exercised against Stripe: test Diesel plans are inactive.
+- [ ] `subscriptions` still holds one row per customer, so Diesel + Biblioteca News cannot coexist yet: buying one overwrites the other's record while Stripe keeps billing it.
+- [ ] Publish so the cancel button on Perfil reaches the published site.
+
 ## Paid content delivery
 - [x] content_items table, private paid-content storage, client page /conteudos and admin page /admin/conteudos; access checked with a temporary test account (paid/expired/unpaid/inactive, file open and refusal).
 - [ ] Owner decision: sandbox (test-card) purchases currently unlock content the same as live purchases, because content is linked by plan code only.

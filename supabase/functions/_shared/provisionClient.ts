@@ -24,6 +24,16 @@ export interface ProvisionInput {
     startsAt: string;
     expiresAt: string;
   } | null;
+  /**
+   * Encerra na Stripe a assinatura anterior quando o cliente troca de faixa
+   * Diesel. Obrigatório sempre que uma nova assinatura da Stripe é provisionada.
+   */
+  cancelStripeSubscription?: (stripeSubscriptionId: string) => Promise<void>;
+}
+
+/** Faixas da Calculadora Diesel: o cliente mantém no máximo uma ativa por vez. */
+export function isDieselPlan(planCode: string | null | undefined): boolean {
+  return typeof planCode === "string" && planCode.startsWith("diesel_");
 }
 
 export function adminClient(): SupabaseClient {
@@ -157,14 +167,37 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     stripe_price_id: input.stripePriceId ?? null,
     current_period_start: input.currentPeriodStart ?? null,
     current_period_end: input.currentPeriodEnd ?? null,
+    // Contrato novo: nenhum cancelamento agendado do contrato anterior é herdado.
+    cancel_at_period_end: false,
+    cancelled_at: null,
   };
 
   const { data: existing } = await supabase
     .from("subscriptions")
-    .select("id")
+    .select("id, plan_code, status, environment, stripe_subscription_id")
     .eq("user_id", userId)
     .limit(1)
     .maybeSingle();
+
+  // Uma única assinatura Diesel por cliente: ao trocar de faixa, a assinatura
+  // anterior é encerrada na Stripe ANTES de gravar a nova. Se o encerramento
+  // falhar, nada é gravado e o aviso é reprocessado, para nunca cobrar duas faixas.
+  const previousStripeId = existing?.stripe_subscription_id as string | null | undefined;
+  if (
+    input.stripeSubscriptionId &&
+    previousStripeId &&
+    previousStripeId !== input.stripeSubscriptionId &&
+    isDieselPlan(existing?.plan_code as string | null) &&
+    isDieselPlan(input.planCode) &&
+    existing?.environment === input.environment &&
+    existing?.status !== "cancelled" &&
+    existing?.status !== "expired"
+  ) {
+    if (!input.cancelStripeSubscription) {
+      throw new Error("Troca de faixa Diesel sem encerramento da assinatura anterior");
+    }
+    await input.cancelStripeSubscription(previousStripeId);
+  }
 
   if (existing?.id) {
     const { error } = await supabase.from("subscriptions").update(subscription).eq("id", existing.id);

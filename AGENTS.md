@@ -12,3 +12,10 @@
 - Paid content access is decided only in the database: `public.has_paid_plan_access(plan_code)` (active subscription, or unexpired `one_time_access`; one-time plans never unlock through `subscriptions`) gates both `content_items` rows and files in the private `paid-content` bucket, matched by `content_items.storage_path`. The browser opens files with short-lived signed URLs and never filters entitlement itself. Why: links and files must not reach customers who have not paid.
 
 - Content writes (rows and bucket files) require `has_admin_area_access` (admin, manager); support is read-only. `/conteudos` is client-only, staff use `/admin/conteudos`.
+
+- Diesel tier switch is enforced in `provisionClient`: a new Stripe subscription for a `diesel_*` plan cancels the customer's previous `diesel_*` Stripe subscription (callback from `payments-webhook`) before the row is overwritten, and fails closed if the cancel fails. Why: a customer may hold at most one Diesel subscription and must never be billed for two tiers.
+
+- Customer cancellation goes through `cancel-subscription`, which only sets `cancel_at_period_end` at Stripe for the caller's own row and never changes `status`; `status` becomes `cancelled` only from Stripe's `customer.subscription.deleted`. Why: access must last until the end of the paid period.
+
+- Subscription period, renewal and cancel state come from Stripe (`subscriptionFields` in `payments-webhook`), read at checkout completion and on every `customer.subscription.*` event; never computed locally. Why: renewal is automatic at Stripe and the row must mirror it.
+

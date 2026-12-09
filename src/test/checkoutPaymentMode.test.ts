@@ -69,6 +69,7 @@ function webhook(eventType: string, subscription: unknown, enabled = true) {
       } },
     }),
     provisionClient,
+    createStripeClient: () => ({ subscriptions: { retrieve: async () => { throw new Error("sem leitura neste teste"); } } }),
   });
   return { handler, provisionClient };
 }
