@@ -17,3 +17,7 @@ A configuração do código não comprova a situação dos segredos no Lovable o
 ## Validação
 
 Execute `node --test tests/stripe-checkout-guard.test.mjs` (Node 24). Depois confira catálogo, checkout e avisos da Stripe em ambiente isolado com os produtos já cadastrados no catálogo de teste. Não mova os preços Live, não crie planos duplicados e não coloque chaves em conversa ou commit.
+
+## Reserva de assinatura após erro de checkout
+
+Rejeição explícita de parâmetro ausente ou desconhecido, antes da execução da Stripe, libera somente a reserva daquela conta e ambiente. Timeout, conflito, erro do provedor e respostas sem confirmação de sessão não liberam a reserva. Antes de liberar manualmente, reconcilie usando o identificador da reserva, a chave de idempotência original e os registros da Stripe. Nunca use só a idade da reserva para decidir. Ver [idempotência na Stripe](https://docs.stripe.com/api/idempotent_requests).

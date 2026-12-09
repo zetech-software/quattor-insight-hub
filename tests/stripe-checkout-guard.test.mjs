@@ -136,3 +136,81 @@ test("primeiro cadastro mantém obrigação de definir senha e compra avulsa nã
   assert.equal(h.writes.find(([table]) => table === "profiles")[1].must_change_password, true);
   assert.equal(h.writes.some(([table]) => table === "subscriptions"), false);
 });
+
+function recurringFailure(firstError) {
+  let handler;
+  let holds = 0;
+  let occupied = false;
+  const attempts = [];
+  const releases = [];
+  const db = {
+    auth: { getUser: async () => ({ data: { user: {
+      id: "customer-fixture", email: "customer@example.test", email_confirmed_at: "fixture",
+    } }, error: null }) },
+    rpc: async (name) => {
+      if (name === "is_pending_staff_invitation") return { data: false, error: null };
+      assert.equal(name, "reserve_recurring_checkout");
+      if (occupied) return { data: null, error: null };
+      occupied = true;
+      return { data: "hold-" + (++holds), error: null };
+    },
+    from(table) {
+      if (table === "recurring_checkout_holds") {
+        const filters = {};
+        const query = { eq(field, value) {
+          filters[field] = value;
+          if (field !== "environment") return query;
+          releases.push(filters);
+          occupied = false;
+          return { error: null };
+        } };
+        return { delete: () => query };
+      }
+      if (table === "profiles") return { select: () => ({ eq: () => ({
+        maybeSingle: async () => ({ data: { is_active: true, must_change_password: false }, error: null }),
+      }) }) };
+      if (table === "user_roles") return { select: () => ({ eq: async () => ({ data: [{ role: "client" }], error: null }) }) };
+      assert.equal(table, "subscription_plans");
+      return { select: () => ({ eq: () => ({ eq: () => ({
+        maybeSingle: async () => ({ data: { code: "news_mensal", environment: "test",
+          stripe_price_id: "price_mock", payment_mode: "subscription", is_active: true }, error: null }),
+      }) }) }) };
+    },
+  };
+  run("create-checkout/index.ts", {
+    createClient: () => db, isCheckoutEnabled: () => true, catalogEnvironment: () => "test",
+    corsHeaders: {}, console: { error() {} }, Deno: { env: { get: () => "fixture" }, serve: (value) => { handler = value; } },
+    createStripeClient: () => ({ checkout: { sessions: { create: async (_settings, options) => {
+      attempts.push(options.idempotencyKey);
+      if (attempts.length === 1) throw firstError;
+      return { url: "https://example.test/checkout" };
+    } } } }),
+  });
+  return { releases, attempts, checkout: () => handler(new Request("https://example.test/checkout", {
+    method: "POST", headers: { Authorization: "Bearer fixture" },
+    body: JSON.stringify({ planCode: "news_mensal", environment: "sandbox" }),
+  })) };
+}
+
+test("recusa explícita de validação libera só a reserva da conta e aceita nova tentativa", async () => {
+  const h = recurringFailure({ type: "StripeInvalidRequestError", statusCode: 400, code: "parameter_missing" });
+  assert.equal((await h.checkout()).status, 500);
+  assert.deepEqual(h.releases, [{ id: "hold-1", user_id: "customer-fixture", environment: "test" }]);
+  assert.equal((await h.checkout()).status, 200);
+  assert.deepEqual(h.attempts, ["qu4ttuor-recurring-hold-1", "qu4ttuor-recurring-hold-2"]);
+});
+
+test("falha ambígua mantém a reserva e não abre outro checkout", async () => {
+  for (const error of [
+    { type: "StripeConnectionError", message: "timeout" },
+    { type: "StripeIdempotencyError", statusCode: 409 },
+    { type: "StripeAPIError", statusCode: 500 },
+    { type: "StripeInvalidRequestError", statusCode: 400, code: "resource_missing" },
+  ]) {
+    const h = recurringFailure(error);
+    assert.equal((await h.checkout()).status, 500);
+    assert.equal((await h.checkout()).status, 409);
+    assert.deepEqual(h.attempts, ["qu4ttuor-recurring-hold-1"]);
+    assert.deepEqual(h.releases, []);
+  }
+});

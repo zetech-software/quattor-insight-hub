@@ -10,6 +10,16 @@ import {
 // Endereço fixo de retorno: nunca vem do navegador.
 const RETURN_URL = "https://quattor-insight-hub.lovable.app/assinatura";
 
+// Só falhas de validação determinísticas, antes de iniciar a criação, permitem
+// liberar a reserva. Não trate timeout, conflito, recurso ausente, autenticação
+// ou indisponibilidade como prova de que não existe uma sessão.
+function rejectedBeforeCreation(error: unknown): boolean {
+  const stripeError = error as { type?: string; statusCode?: number; code?: string } | null;
+  return stripeError?.type === "StripeInvalidRequestError" &&
+    stripeError.statusCode === 400 &&
+    (stripeError.code === "parameter_missing" || stripeError.code === "parameter_unknown");
+}
+
 /**
  * Checkout Stripe condicionado à homologação.
  * O navegador envia apenas o código interno do plano; preço, produto e ambiente
@@ -75,14 +85,12 @@ Deno.serve(async (req) => {
     if (plan.payment_mode !== "payment" && plan.payment_mode !== "subscription") {
       return json({ error: "Modo de cobrança não configurado." }, 409);
     }
-    if (plan.payment_mode !== "payment" && plan.payment_mode !== "subscription") {
-      return json({ error: "Modo de cobrança não configurado para o plano." }, 409);
-    }
 
     if (!plan.stripe_price_id) {
       return json({ error: "Plano sem preço configurado." }, 409);
     }
 
+    const stripe = createStripeClient(environment);
     let recurring: { userId: string; email: string; holdId: string; expiresAt: number } | null = null;
     if (plan.payment_mode !== "payment") {
       // O e-mail digitado numa sessão pública da Stripe não autentica uma
@@ -128,11 +136,10 @@ Deno.serve(async (req) => {
       recurring = { userId: user.id, email: user.email, holdId, expiresAt: Math.floor(Date.now() / 1000) + 32 * 60 };
     }
 
-    const stripe = createStripeClient(environment);
     // O prazo do Checkout fica abaixo dos 35 minutos da reserva. Não
     // liberar prematuramente a reserva caso a Stripe timeout após aceitar
     // a criação da sessão.
-    const session = await stripe.checkout.sessions.create({
+    const createSession = () => stripe.checkout.sessions.create({
       line_items: [{ price: plan.stripe_price_id, quantity: 1 }],
       mode: plan.payment_mode === "payment" ? "payment" : "subscription",
       success_url: `${RETURN_URL}?checkout=sucesso`,
@@ -148,6 +155,22 @@ Deno.serve(async (req) => {
         checkoutHoldId: recurring.holdId,
       } : { planCode: plan.code },
     }, recurring ? { idempotencyKey: `qu4ttuor-recurring-${recurring.holdId}` } : undefined);
+
+    let session: Awaited<ReturnType<typeof createSession>>;
+    try {
+      session = await createSession();
+    } catch (err) {
+      if (recurring && rejectedBeforeCreation(err)) {
+        const { error: releaseError } = await supabase
+          .from("recurring_checkout_holds")
+          .delete()
+          .eq("id", recurring.holdId)
+          .eq("user_id", recurring.userId)
+          .eq("environment", catalogEnvironment(environment));
+        if (releaseError) console.error("checkout hold release failed:", releaseError.code ?? "");
+      }
+      throw err;
+    }
 
     if (!session?.url) {
       console.error("create-checkout error: session without url");
