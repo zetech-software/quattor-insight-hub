@@ -4,7 +4,7 @@ import {
   type StripeEnv,
   catalogEnvironment,
   createStripeClient,
-  isBillingEnabled,
+  isCheckoutEnabled,
 } from "../_shared/stripe.ts";
 
 // Endereço fixo de retorno: nunca vem do navegador.
@@ -30,8 +30,10 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const planCode = typeof body.planCode === "string" ? body.planCode : "";
-    const rawEnv = body.environment === "live" ? "live" : "sandbox";
-    const environment: StripeEnv = rawEnv;
+    if (body.environment !== undefined && body.environment !== "live" && body.environment !== "sandbox") {
+      return json({ error: "Ambiente de checkout inválido." }, 400);
+    }
+    const environment: StripeEnv = body.environment === "live" ? "live" : "sandbox";
 
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(planCode)) {
       return json({ error: "Plano inválido." }, 400);
@@ -60,7 +62,7 @@ Deno.serve(async (req) => {
       return json({ error: "Plano indisponível neste ambiente." }, 409);
     }
 
-    if (!isBillingEnabled()) {
+    if (!isCheckoutEnabled(environment)) {
       return json(
         {
           error: "Cobrança ainda não homologada.",
@@ -68,6 +70,10 @@ Deno.serve(async (req) => {
         },
         503,
       );
+    }
+
+    if (plan.payment_mode !== "payment" && plan.payment_mode !== "subscription") {
+      return json({ error: "Modo de cobrança não configurado para o plano." }, 409);
     }
 
     if (!plan.stripe_price_id) {

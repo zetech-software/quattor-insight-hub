@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { isBillingEnabled } from "../_shared/stripe.ts";
+import { isCheckoutEnabled } from "../_shared/stripe.ts";
 
 /**
  * Leitura pública do catálogo comercial.
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       return json({ error: "Não foi possível carregar os planos." }, 500);
     }
 
-    const billingReady = isBillingEnabled();
+    const billingReady = isCheckoutEnabled(environment === "production" ? "live" : "sandbox");
 
     return json({ plans: data ?? [], billingReady, environment });
   } catch (e) {

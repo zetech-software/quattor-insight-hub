@@ -121,16 +121,19 @@ export async function provisionClient(input: ProvisionInput): Promise<{ userId: 
     .upsert({ user_id: userId, role: "client" }, { onConflict: "user_id,role" });
   if (roleError) throw new Error(`role failed: ${roleError.message}`);
 
-  // Perfil: primeiro acesso exige definição de senha e conclusão do cadastro.
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update({
-      ...(input.fullName ? { full_name: input.fullName } : {}),
-      ...(input.companyName ? { company_name: input.companyName } : {}),
-      must_change_password: true,
-    })
-    .eq("user_id", userId);
-  if (profileError) throw new Error(`profile failed: ${profileError.message}`);
+  // Uma nova compra não redefine a senha obrigatória nem os dados de
+  // perfil de um cliente que já conseguiu entrar na plataforma.
+  if (created) {
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .update({
+        ...(input.fullName ? { full_name: input.fullName } : {}),
+        ...(input.companyName ? { company_name: input.companyName } : {}),
+        must_change_password: true,
+      })
+      .eq("user_id", userId);
+    if (profileError) throw new Error(`profile failed: ${profileError.message}`);
+  }
 
   // Pagamento único: registro próprio, separado da assinatura recorrente.
   // Um registro por sessão de Checkout; avisos repetidos não duplicam nem estendem o prazo.

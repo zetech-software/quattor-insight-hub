@@ -10,17 +10,10 @@ const getEnv = (key: string): string => {
 export type StripeEnv = 'sandbox' | 'live';
 
 export function getStripeApiKey(env: StripeEnv): string {
-  const key = env === 'sandbox'
-    ? getEnv('STRIPE_SANDBOX_API_KEY')
-    : getEnv('STRIPE_LIVE_API_KEY');
-  // O ambiente de teste nunca pode usar uma chave real, e vice-versa.
-  const isTestKey = /^(sk|rk)_test_/.test(key);
-  if (env === 'sandbox' && !isTestKey) {
-    throw new Error('STRIPE_SANDBOX_API_KEY is not a test key');
-  }
-  if (env === 'live' && isTestKey) {
-    throw new Error('STRIPE_LIVE_API_KEY is not a live key');
-  }
+  const variable = env === "sandbox" ? "STRIPE_SANDBOX_API_KEY" : "STRIPE_LIVE_API_KEY";
+  const key = getEnv(variable).trim();
+  const expected = env === "sandbox" ? /^(?:sk|rk)_test_\S+$/ : /^(?:sk|rk)_live_\S+$/;
+  if (!expected.test(key)) throw new Error(`${variable} tem formato incompatível com o ambiente`);
   return key;
 }
 
@@ -98,6 +91,21 @@ const BILLING_HOMOLOGATED = true;
 export function isBillingEnabled(): boolean {
   if (!BILLING_HOMOLOGATED) return false;
   return (Deno.env.get("BILLING_ENABLED") ?? "").toLowerCase() === "true";
+}
+
+/** Bloqueia novos checkouts Live durante homologação sem alterar eventos de contratos existentes. */
+export function isCheckoutEnabled(env: StripeEnv): boolean {
+  if (!isBillingEnabled()) return false;
+  if (env === "live" && (Deno.env.get("BILLING_LIVE_CHECKOUT_ENABLED") ?? "").trim().toLowerCase() !== "true") {
+    return false;
+  }
+  // Formato válido não comprova autenticação na Stripe; esse teste é separado.
+  try {
+    getStripeApiKey(env);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Ambiente do catálogo ('test' | 'production') a partir do ambiente do Stripe. */

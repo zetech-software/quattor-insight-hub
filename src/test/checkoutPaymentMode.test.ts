@@ -37,7 +37,7 @@ function checkout(paymentMode: string, enabled = true, session: unknown = { url:
     createClient: () => ({ from: () => query }),
     catalogEnvironment: () => "test",
     createStripeClient: () => ({ checkout: { sessions: { create } } }),
-    isBillingEnabled: () => enabled,
+    isCheckoutEnabled: () => enabled,
     corsHeaders: {},
   });
   return { handler, create, select };
@@ -96,7 +96,7 @@ describe("Checkout por modalidade do catálogo", () => {
     const handler = loadHandler("supabase/functions/create-checkout/index.ts", {
       createClient: () => ({ from: () => query }), corsHeaders: {},
       catalogEnvironment: (env: string) => env === "live" ? "production" : "test",
-      createStripeClient: client, isBillingEnabled: () => true,
+      createStripeClient: client, isCheckoutEnabled: () => true,
     });
     const response = await handler(new Request("https://example.test/checkout", { method: "POST", body: JSON.stringify({ planCode: "news_mensal", environment }) }));
     expect(response.status).toBe(200);

@@ -38,7 +38,7 @@ describe("public catalog handler environments", () => {
     }).outputText;
     new Script(output).runInContext(createContext({
       exports: {}, Request, Response, URL, console,
-      require: () => ({ createClient: () => ({ from: () => query }), corsHeaders: {}, isBillingEnabled: () => false }),
+      require: () => ({ createClient: () => ({ from: () => query }), corsHeaders: {}, isCheckoutEnabled: () => false }),
       Deno: { serve: (fn: typeof handler) => { handler = fn; }, env: { get: () => "local-test-double" } },
     }));
     if (!handler) throw new Error("Handler not registered");
