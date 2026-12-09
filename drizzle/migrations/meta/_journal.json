@@ -82,29 +82,50 @@
     {
       "idx": 11,
       "version": "7",
-      "when": 1796780000000,
-      "tag": "0011_scope_paid_content_by_environment",
+      "when": 1796772067723,
+      "tag": "0011_admin_dashboard_aggregates",
       "breakpoints": true
     },
     {
       "idx": 12,
       "version": "7",
-      "when": 1796780001000,
-      "tag": "0012_admin_dashboard_aggregates",
+      "when": 1796772067724,
+      "tag": "0012_admin_dashboard_usage_drilldown",
       "breakpoints": true
     },
     {
       "idx": 13,
       "version": "7",
-      "when": 1796780002000,
-      "tag": "0013_independent_recurring_contracts",
+      "when": 1796772067725,
+      "tag": "0013_calculation_history_pagination",
       "breakpoints": true
     },
     {
       "idx": 14,
       "version": "7",
-      "when": 1796780003000,
-      "tag": "0014_staff_invitations_and_tech_read_only",
+      "when": 1796814386083,
+      "tag": "0014_calculation_history_pagination",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796820000000,
+      "tag": "0015_staff_invitations_and_tech_read_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796780000000,
+      "tag": "0016_scope_paid_content_by_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796780002000,
+      "tag": "0017_independent_recurring_contracts",
       "breakpoints": true
     }
   ]

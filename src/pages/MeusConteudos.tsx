@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
+import { databaseClient } from "@/lib/databaseClient";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { catalogEnvironment, fetchPublicPlans } from "@/lib/subscriptionPlans";
@@ -35,7 +36,7 @@ const MeusConteudos = () => {
     queryKey: ["my-content-items", user?.id, environment],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await databaseClient
         .from("content_items")
         .select(CONTENT_COLUMNS)
         .eq("is_active", true)

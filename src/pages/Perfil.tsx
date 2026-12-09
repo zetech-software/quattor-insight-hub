@@ -73,7 +73,7 @@ const formatDay = (iso: string | null | undefined) =>
 const Perfil = () => {
   const { user, role, refreshProfile } = useAuth();
   // Contas internas (Dono, Gestão, Suporte) veem apenas a própria conta, sem dados de empresa cliente.
-  const isStaff = role && ["admin", "manager", "support", "tech"].includes(role);
+  const isStaff = role === "admin" || role === "manager" || role === "support" || role === "tech";
   const pageTitle = isStaff ? "Minha conta" : "Perfil";
   const [form, setForm] = useState<FormState>(empty);
   const [loading, setLoading] = useState(true);

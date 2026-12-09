@@ -2,10 +2,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
 
 const suites = [
-  "paid_content_environments.sql",
   "admin_dashboard_aggregates.sql",
-  "independent_recurring_contracts.sql",
+  "calculation_history_pagination.sql",
   "staff_first_access.sql",
+  "paid_content_environments.sql",
+  "independent_recurring_contracts.sql",
 ];
 
 for (const suite of suites) {

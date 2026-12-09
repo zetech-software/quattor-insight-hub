@@ -53,7 +53,7 @@ CREATE POLICY subscription_plans_select ON public.subscription_plans FOR SELECT 
 INSERT INTO public.content_items (title, plan_code, storage_path)
 VALUES ('News produção', 'news', 'production/news.pdf');
 
-\ir ../../drizzle/migrations/0011_scope_paid_content_by_environment.sql
+\ir ../../drizzle/migrations/0016_scope_paid_content_by_environment.sql
 
 -- Old and newly created normal content is production by default.
 DO $$

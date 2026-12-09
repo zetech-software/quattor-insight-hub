@@ -79,9 +79,18 @@ const AdminClientes = () => {
       return;
     }
 
-    const clientIds = new Set((roles || []).filter((r) => r.role === "client").map((r) => r.user_id));
-    const staffIds = new Set(
-      (roles || []).filter((r) => r.role !== "client").map((r) => r.user_id),
+    if (rolesError) {
+      setClients([]);
+      setDetailClient(null);
+      setLoading(false);
+      toast({ title: "Não foi possível identificar os clientes", variant: "destructive" });
+      return;
+    }
+    const clientIds = new Set((roles ?? []).filter((r) => r.role === "client").map((r) => r.user_id));
+    const adminIds = new Set(
+      (roles || [])
+        .filter(r => r.role !== "client")
+        .map(r => r.user_id)
     );
 
     const subsMap = new Map<string, ClientSubscription[]>();
@@ -114,7 +123,7 @@ const AdminClientes = () => {
     });
 
     const clientRows: ClientRow[] = (profiles || [])
-      .filter(p => clientIds.has(p.user_id) && !staffIds.has(p.user_id))
+      .filter(p => clientIds.has(p.user_id) && !adminIds.has(p.user_id))
       .map(p => {
         return {
           user_id: p.user_id,
@@ -271,6 +280,7 @@ const AdminClientes = () => {
           </Dialog>
           )}
           </div>
+
         </div>
 
         <Card>

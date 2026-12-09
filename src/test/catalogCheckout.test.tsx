@@ -43,6 +43,16 @@ describe("catálogo e retorno do checkout", () => {
     expect(screen.queryByText("Biblioteca News")).not.toBeInTheDocument();
   });
 
+  it("explica quando a cobrança não está disponível", async () => {
+    const response = new Response(JSON.stringify({ reason: "billing_disabled" }), { status: 503 });
+    mock.invoke.mockResolvedValueOnce(catalog()).mockResolvedValueOnce({ error: { context: response } });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Assinar" }));
+    await waitFor(() => expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({
+      description: expect.stringContaining("Os pagamentos ainda não estão disponíveis"),
+    })));
+  });
+
   it("avisa sobre contrato existente sem instruir a repetir o pagamento", async () => {
     const response = new Response(JSON.stringify({ code: "RECURRING_CONTRACT_EXISTS_OR_PENDING" }), { status: 409 });
     mock.invoke.mockResolvedValueOnce(catalog()).mockResolvedValueOnce({ error: { context: response } });

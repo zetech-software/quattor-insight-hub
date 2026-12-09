@@ -73,11 +73,11 @@ export async function assertNotInternalAccount(supabase: SupabaseClient, userId:
   if (error) throw new Error(`role check failed: ${error.message}`);
   const internal = internalRolesOf(data as Array<{ role?: string | null }>);
   if (internal.length > 0) throw new InternalAccountError(internal);
-  const { data: pendingStaff, error: pendingError } = await supabase.rpc(
+  const { data: pending, error: pendingError } = await supabase.rpc(
     "is_pending_staff_invitation", { _user_id: userId },
   );
   if (pendingError) throw new Error(`staff invitation check failed: ${pendingError.message}`);
-  if (pendingStaff === true) throw new InternalAccountError(["staff-invitation"]);
+  if (pending === true) throw new InternalAccountError(["staff-invitation"]);
 }
 
 /**

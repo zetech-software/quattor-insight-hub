@@ -27,4 +27,4 @@ npm ci --prefix tests/sql
 npm test --prefix tests/sql
 ```
 
-O executor cria um banco em memória por suíte. Não usa URL de banco, conta Lovable, chaves Stripe ou dados reais. As suítes exercitam as migrations 0011 a 0014 com esquemas mínimos; não substituem o teste integrado de Auth, Storage, webhook e Stripe.
+O executor cria um banco em memória por suíte. Não usa URL de banco, conta Lovable, chaves Stripe ou dados reais. As suítes exercitam as migrations 0016 e 0017 com esquemas mínimos; não substituem o teste integrado de Auth, Storage, webhook e Stripe.

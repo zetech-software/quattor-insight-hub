@@ -16,7 +16,7 @@ CREATE TABLE public.subscriptions (
 CREATE UNIQUE INDEX subscriptions_stripe_subscription_id_key
   ON public.subscriptions (stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;
 
-\ir ../../drizzle/migrations/0013_independent_recurring_contracts.sql
+\ir ../../drizzle/migrations/0017_independent_recurring_contracts.sql
 
 BEGIN;
 

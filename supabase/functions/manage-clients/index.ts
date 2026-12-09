@@ -63,6 +63,12 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { action } = body;
 
+    if (action === "toggle-active" || action === "update-subscription") {
+      if (typeof body.userId !== "string" || !body.userId) return json({ error: "userId é obrigatório" }, 400);
+      const { data, error } = await adminClient.rpc("is_pending_staff_invitation", { _user_id: body.userId });
+      if (error) return json({ error: "Não foi possível verificar a conta." }, 500);
+      if (data === true) return json({ error: "A conta ainda precisa concluir o primeiro acesso." }, 409);
+
     if (isTech) {
       const { data: profile } = await adminClient.from("profiles")
         .select("is_active, must_change_password").eq("user_id", caller.id).maybeSingle();
