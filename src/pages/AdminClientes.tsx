@@ -16,8 +16,6 @@ import { ClientDetailSheet, type ClientDetailTarget, type ClientSubscription } f
 import { StaffInviteDialog } from "@/components/admin/StaffInviteDialog";
 import { catalogEnvironment } from "@/lib/subscriptionPlans";
 
-import { StaffInviteDialog } from "@/components/admin/StaffInviteDialog";
-
 type ClientRow = ClientDetailTarget;
 
 const AdminClientes = () => {
