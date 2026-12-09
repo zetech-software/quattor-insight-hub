@@ -6,7 +6,8 @@ import { createStripeClient } from "../_shared/stripe.ts";
  * Cancelamento pelo próprio cliente: interrompe a renovação automática na
  * Stripe e mantém o acesso até o fim do período já pago. Nada é estornado e a
  * assinatura só é encerrada quando a Stripe avisa o fim do período.
- * O cliente só alcança a própria assinatura; nenhum identificador vem do navegador.
+ * O cliente seleciona um UUID do app, limitado à conta autenticada.
+ * O identificador Stripe e o ambiente são sempre lidos do registro autorizado.
  */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -36,12 +37,18 @@ Deno.serve(async (req) => {
     const { data: { user: caller } } = await callerClient.auth.getUser();
     if (!caller) return json({ error: "Não autorizado." }, 401);
 
+    const body = await req.json().catch(() => ({}));
+    const subscriptionId = typeof body.subscriptionId === "string" ? body.subscriptionId : "";
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(subscriptionId)) {
+      return json({ error: "Selecione a assinatura que deseja cancelar." }, 400);
+    }
+
     const admin = createClient(backendUrl, serviceKey);
     const { data: subscription, error } = await admin
       .from("subscriptions")
       .select("id, status, environment, stripe_subscription_id, cancel_at_period_end, current_period_end")
       .eq("user_id", caller.id)
-      .limit(1)
+      .eq("id", subscriptionId)
       .maybeSingle();
     if (error) {
       console.error("cancel-subscription lookup failed:", error.code ?? "", error.message ?? "");
@@ -75,7 +82,10 @@ Deno.serve(async (req) => {
     const { error: updateError } = await admin
       .from("subscriptions")
       .update({ cancel_at_period_end: true, current_period_end: accessUntil })
-      .eq("id", subscription.id);
+      .eq("id", subscription.id)
+      .eq("user_id", caller.id)
+      .eq("environment", environment)
+      .eq("stripe_subscription_id", subscription.stripe_subscription_id);
     if (updateError) {
       console.error("cancel-subscription update failed:", updateError.code ?? "", updateError.message ?? "");
     }

@@ -43,7 +43,7 @@ export async function fetchPublicPlans(): Promise<PublicPlansResult> {
   }
 }
 
-type CheckoutFailure = "billing_disabled" | "unavailable";
+type CheckoutFailure = "login_required" | "client_required" | "contract_exists" | "billing_disabled" | "unavailable";
 type CheckoutResult = { ok: true; url: string } | { ok: false; reason: CheckoutFailure };
 
 /** Abre o Checkout hospedado pela Stripe e devolve o endereço da sessão. */
@@ -59,6 +59,15 @@ export async function startCheckout(
     const response = error?.context;
     if (response instanceof Response) {
       const body = await response.json();
+      if (response.status === 401 && body?.code === "RECURRING_LOGIN_REQUIRED") {
+        return { ok: false, reason: "login_required" };
+      }
+      if (response.status === 403 && body?.code === "RECURRING_CLIENT_REQUIRED") {
+        return { ok: false, reason: "client_required" };
+      }
+      if (response.status === 409 && body?.code === "RECURRING_CONTRACT_EXISTS_OR_PENDING") {
+        return { ok: false, reason: "contract_exists" };
+      }
       if (response.status === 503 && body?.reason === "billing_disabled") {
         return { ok: false, reason: "billing_disabled" };
       }

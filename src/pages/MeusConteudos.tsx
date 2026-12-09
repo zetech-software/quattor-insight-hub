@@ -7,9 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
+import { databaseClient } from "@/lib/databaseClient";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
-import { fetchPublicPlans } from "@/lib/subscriptionPlans";
+import { catalogEnvironment, fetchPublicPlans } from "@/lib/subscriptionPlans";
 import {
   CONTENT_COLUMNS,
   type ContentItem,
@@ -27,17 +28,19 @@ const typeIcons: Record<ContentType, typeof BookOpen> = {
 
 const MeusConteudos = () => {
   const { user } = useAuth();
+  const environment = catalogEnvironment();
   const [openingId, setOpeningId] = useState<string | null>(null);
 
   // O banco só devolve itens ativos de planos pagos e vigentes deste cliente.
   const itemsQuery = useQuery({
-    queryKey: ["my-content-items", user?.id],
+    queryKey: ["my-content-items", user?.id, environment],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await databaseClient
         .from("content_items")
         .select(CONTENT_COLUMNS)
         .eq("is_active", true)
+        .eq("environment", environment)
         .order("plan_code")
         .order("sort_order")
         .order("title");
@@ -47,13 +50,14 @@ const MeusConteudos = () => {
   });
 
   const accessQuery = useQuery({
-    queryKey: ["my-one-time-access", user?.id],
+    queryKey: ["my-one-time-access", user?.id, environment],
     enabled: !!user,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("one_time_access")
         .select("plan_code, expires_at")
         .eq("user_id", user!.id)
+        .eq("environment", environment)
         .gt("expires_at", new Date().toISOString());
       if (error) throw error;
       return data ?? [];
@@ -61,7 +65,7 @@ const MeusConteudos = () => {
   });
 
   const plansQuery = useQuery({
-    queryKey: ["public-plan-names"],
+    queryKey: ["public-plan-names", environment],
     queryFn: async () => (await fetchPublicPlans()).plans,
     staleTime: 5 * 60 * 1000,
   });

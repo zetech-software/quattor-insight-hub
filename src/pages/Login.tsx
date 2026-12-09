@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +11,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 const Login = () => {
   const { session, role, loading } = useAuth();
+  const { state } = useLocation();
+  const fromCatalog = state?.fromCatalog === true;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -18,7 +20,8 @@ const Login = () => {
 
   if (loading) return null;
   if (session) {
-    return <Navigate to={role && ["admin", "manager", "support", "tech"].includes(role) ? "/admin" : "/"} replace />;
+    const internal = role && ["admin", "manager", "support", "tech"].includes(role);
+    return <Navigate to={internal ? "/admin" : fromCatalog ? "/assinatura" : "/"} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -81,7 +84,9 @@ const Login = () => {
             <CardDescription>
               {forgotMode
                 ? "Informe seu email para receber o link de redefinição"
-                : "Insira suas credenciais para acessar o sistema"}
+                : fromCatalog
+                  ? "Entre na sua conta para assinar. Se você ainda não tem acesso, fale com a Qu4ttuor para receber um convite."
+                  : "Insira suas credenciais para acessar o sistema"}
             </CardDescription>
           </CardHeader>
           <CardContent>

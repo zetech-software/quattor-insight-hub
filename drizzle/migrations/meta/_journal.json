@@ -113,6 +113,20 @@
       "when": 1796820000000,
       "tag": "0015_staff_invitations_and_tech_read_only",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796780000000,
+      "tag": "0016_scope_paid_content_by_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796780002000,
+      "tag": "0017_independent_recurring_contracts",
+      "breakpoints": true
     }
   ]
 }

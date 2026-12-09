@@ -26,107 +26,104 @@ function run(file: string, services: Row) {
 const DAY = 24 * 60 * 60;
 const at = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-describe("uma única assinatura Diesel por cliente", () => {
-  function provision(existing: Row | null) {
-    const order: string[] = [];
-    const writes: Array<{ op: string; row: Row }> = [];
-    const from = (table: string) => ({
-      select: () => ({ eq: () => table === "user_roles"
-        ? Promise.resolve({ data: [{ role: "client" }], error: null })
-        : { limit: () => ({ maybeSingle: async () => ({ data: existing, error: null }) }) } }),
-      upsert: async () => ({ error: null }),
-      insert: async (row: Row) => { if (table === "subscriptions") { order.push("grava"); writes.push({ op: "insert", row }); } return { error: null }; },
-      update: (row: Row) => ({ eq: async () => { if (table === "subscriptions") { order.push("grava"); writes.push({ op: "update", row }); } return { error: null }; } }),
-    });
-    const client = { from, rpc: async () => ({ data: false, error: null }), auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) } } };
+describe("contratos recorrentes independentes", () => {
+  function provision() {
+    const contracts = new Map<string, Row>();
+    const edits: Array<{ table: string; row: Row }> = [];
+    const from = (table: string) => {
+      const filters = new Map<string, unknown>();
+      const select = {
+        eq: (key: string, value: unknown) => { filters.set(key, value); return select; },
+        single: async () => ({ data: contracts.get(`${filters.get("environment")}:${filters.get("stripe_subscription_id")}`) ?? null, error: null }),
+      };
+      return {
+        select: () => table === "user_roles"
+          ? { eq: async () => ({ data: [{ role: "client" }], error: null }) }
+          : select,
+        upsert: async (row: Row) => {
+          if (table === "subscriptions") {
+            const key = `${row.environment}:${row.stripe_subscription_id}`;
+            if (!contracts.has(key)) contracts.set(key, row);
+          }
+          return { error: null };
+        },
+        update: (row: Row) => ({ eq: async () => { edits.push({ table, row }); return { error: null }; } }),
+      };
+    };
+    const client = { from, rpc: async () => ({ data: false, error: null }), auth: {
+      admin: { listUsers: async () => ({ data: { users: [{ id: "u1", email: "cliente@example.test" }] }, error: null }) },
+    } };
     const { exports } = run("supabase/functions/_shared/provisionClient.ts", { createClient: () => client });
-    const cancel = vi.fn(async (_id: string) => { order.push("encerra anterior"); });
-    const buy = (planCode: string, stripeSubscriptionId: string, withCancel = true) => exports.provisionClient({
-      email: "cliente@example.test", planCode, environment: "production", stripeSubscriptionId,
-      ...(withCancel ? { cancelStripeSubscription: cancel } : {}),
-    });
-    return { buy, cancel, order, writes };
+    const buy = (planCode: string, stripeSubscriptionId: string, environment = "production") =>
+      exports.provisionClient({ email: "cliente@example.test", planCode, environment, stripeSubscriptionId });
+    return { buy, contracts, edits };
   }
 
-  const dieselBasico = { id: "row", plan_code: "diesel_1_30_mensal", status: "active", environment: "production", stripe_subscription_id: "sub_antiga" };
-
-  it("trocar de faixa encerra a assinatura anterior e substitui a atual", async () => {
-    const { buy, cancel, order, writes } = provision(dieselBasico);
-    await buy("diesel_31_100_mensal", "sub_nova");
-    expect(cancel).toHaveBeenCalledTimes(1);
-    expect(cancel).toHaveBeenCalledWith("sub_antiga");
-    expect(order).toEqual(["encerra anterior", "grava"]);
-    // Substitui: a mesma linha passa a ser a nova faixa; nenhuma segunda assinatura é criada.
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      op: "update",
-      row: { plan_code: "diesel_31_100_mensal", stripe_subscription_id: "sub_nova", status: "active", cancel_at_period_end: false },
-    });
-  });
-
-  it("troca entre mensal e anual também substitui", async () => {
-    const { buy, cancel } = provision(dieselBasico);
-    await buy("diesel_1_30_anual", "sub_nova");
-    expect(cancel).toHaveBeenCalledWith("sub_antiga");
-  });
-
-  it("se a assinatura anterior não puder ser encerrada, a nova não é gravada", async () => {
-    const { buy, cancel, writes } = provision(dieselBasico);
-    cancel.mockRejectedValueOnce(new Error("Stripe indisponível"));
-    await expect(buy("diesel_101_plus_mensal", "sub_nova")).rejects.toThrow("Stripe indisponível");
-    expect(writes).toEqual([]);
-  });
-
-  it("troca de faixa sem meio de encerrar a anterior é recusada", async () => {
-    const { buy, writes } = provision(dieselBasico);
-    await expect(buy("diesel_31_100_mensal", "sub_nova", false)).rejects.toThrow();
-    expect(writes).toEqual([]);
-  });
-
-  it("aviso repetido da mesma assinatura não encerra nada", async () => {
-    const { buy, cancel } = provision(dieselBasico);
-    await buy("diesel_1_30_mensal", "sub_antiga");
-    expect(cancel).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["primeira assinatura Diesel", null],
-    ["Diesel já cancelada", { ...dieselBasico, status: "cancelled" }],
-    ["assinatura anterior de outro produto", { ...dieselBasico, plan_code: "news_mensal" }],
-    ["Diesel de teste ao comprar no ambiente real", { ...dieselBasico, environment: "test" }],
-  ])("%s: nada é encerrado na Stripe", async (_name, existing) => {
-    const { buy, cancel } = provision(existing);
-    await buy("diesel_31_100_mensal", "sub_nova");
-    expect(cancel).not.toHaveBeenCalled();
-  });
-
-  it("comprar outro produto não encerra a assinatura Diesel", async () => {
-    const { buy, cancel } = provision(dieselBasico);
+  it("Diesel e News coexistem; contratos Test e Live não se sobrepõem", async () => {
+    const { buy, contracts, edits } = provision();
+    await buy("diesel_1_30_mensal", "sub_diesel");
     await buy("news_mensal", "sub_news");
-    expect(cancel).not.toHaveBeenCalled();
+    await buy("diesel_31_100_mensal", "sub_diesel", "test");
+    expect([...contracts.values()].map(x => [x.environment, x.plan_code])).toEqual([
+      ["production", "diesel_1_30_mensal"], ["production", "news_mensal"], ["test", "diesel_31_100_mensal"],
+    ]);
+    expect(edits.filter(x => x.table === "profiles")).toEqual([]);
+  });
+
+  it("reenvio da compra não desfaz o cancelamento agendado", async () => {
+    const { buy, contracts } = provision();
+    await buy("diesel_1_30_mensal", "sub_diesel");
+    contracts.get("production:sub_diesel")!.cancel_at_period_end = true;
+    await buy("diesel_1_30_mensal", "sub_diesel");
+    expect(contracts.size).toBe(1);
+    expect(contracts.get("production:sub_diesel")!.cancel_at_period_end).toBe(true);
+  });
+
+  it("o mesmo identificador Stripe não pode mudar de produto no provisionamento", async () => {
+    const { buy, contracts } = provision();
+    await buy("diesel_1_30_mensal", "sub_diesel");
+    await expect(buy("news_mensal", "sub_diesel")).rejects.toThrow("Identidade do contrato");
+    expect(contracts.get("production:sub_diesel")!.plan_code).toBe("diesel_1_30_mensal");
   });
 });
 
 describe("avisos da Stripe sobre a assinatura", () => {
   function webhook(type: string, object: Row, stripe: Row = {}) {
-    const updates: Array<{ row: Row; filter: [string, unknown] }> = [];
+    const updates: Array<{ row: Row; filters: Array<[string, unknown]> }> = [];
+    const deletes: Array<Array<[string, unknown]>> = [];
     const provisionClient = vi.fn().mockResolvedValue({ userId: "u1", created: false });
+    function operation() {
+      const filters: Array<[string, unknown]> = [];
+      const query = {
+        eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
+        neq: (key: string, value: unknown) => { filters.push([`not:${key}`, value]); return query; },
+        then: (resolve: (value: unknown) => void) => resolve({ error: null }),
+      };
+      return { filters, query };
+    }
+    const fallbackStripe = { subscriptions: { retrieve: async () => object } };
     const { handler } = run("supabase/functions/payments-webhook/index.ts", {
       createClient: () => ({ from: (table: string) => ({
         insert: async () => ({ error: null }),
-        update: (row: Row) => ({ eq: async (key: string, value: unknown) => {
-          if (table === "subscriptions") updates.push({ row, filter: [key, value] });
-          return { error: null };
-        } }),
+        update: (row: Row) => {
+          const { filters, query } = operation();
+          if (table === "subscriptions") updates.push({ row, filters });
+          return query;
+        },
+        delete: () => {
+          const { filters, query } = operation();
+          deletes.push(filters);
+          return query;
+        },
       }) }),
       catalogEnvironment: () => "production",
       isBillingEnabled: () => true,
       verifyWebhook: async () => ({ id: "evt_1", type, livemode: true, data: { object } }),
       provisionClient,
-      createStripeClient: () => stripe,
+      createStripeClient: () => ({ ...fallbackStripe, ...stripe }),
     });
     const send = () => handler!(new Request("https://example.test/webhook?env=live", { method: "POST" }));
-    return { send, updates, provisionClient };
+    return { send, updates, deletes, provisionClient };
   }
 
   const start = 1_800_000_000;
@@ -143,7 +140,9 @@ describe("avisos da Stripe sobre a assinatura", () => {
     const { send, updates } = webhook("customer.subscription.updated", renewed);
     expect((await send()).status).toBe(200);
     expect(updates).toHaveLength(1);
-    expect(updates[0].filter).toEqual(["stripe_subscription_id", "sub_1"]);
+    expect(updates[0].filters).toEqual([
+      ["environment", "production"], ["stripe_subscription_id", "sub_1"], ["not:status", "cancelled"],
+    ]);
     expect(updates[0].row).toMatchObject({
       status: "active", cancel_at_period_end: false, billing_period: "mensal",
       current_period_start: at(start + 30 * DAY), current_period_end: at(start + 60 * DAY),
@@ -160,7 +159,9 @@ describe("avisos da Stripe sobre a assinatura", () => {
     const { send, updates } = webhook("customer.subscription.deleted", stripeSubscription({ status: "canceled" }));
     await send();
     expect(updates[0].row).toMatchObject({ status: "cancelled" });
-    expect(updates[0].filter).toEqual(["stripe_subscription_id", "sub_1"]);
+    expect(updates[0].filters).toEqual([
+      ["environment", "production"], ["stripe_subscription_id", "sub_1"], ["not:status", "cancelled"],
+    ]);
   });
 
   const session = {
@@ -180,48 +181,82 @@ describe("avisos da Stripe sobre a assinatura", () => {
     expect(provisionClient.mock.calls[0][0]).not.toHaveProperty("oneTimeAccess");
   });
 
-  it("na troca de faixa, a assinatura anterior é encerrada de imediato na Stripe", async () => {
-    const cancel = vi.fn(async () => ({}));
-    const { send, provisionClient } = webhook("checkout.session.completed", session, {
-      subscriptions: { retrieve: async () => stripeSubscription(), cancel },
+  it("compra confirmada libera somente a reserva vinculada depois de provisionar", async () => {
+    const metadata = { ...session.metadata, accountUserId: "u1", checkoutHoldId: "hold1" };
+    const { send, deletes, provisionClient } = webhook("checkout.session.completed", { ...session, metadata }, {
+      subscriptions: { retrieve: async () => stripeSubscription() },
     });
-    await send();
-    await provisionClient.mock.calls[0][0].cancelStripeSubscription("sub_antiga");
-    expect(cancel).toHaveBeenCalledWith("sub_antiga");
+    expect((await send()).status).toBe(200);
+    expect(provisionClient.mock.calls[0][0]).toMatchObject({ accountUserId: "u1" });
+    expect(deletes).toEqual([[["id", "hold1"], ["user_id", "u1"], ["environment", "production"]]]);
   });
 
-  it("assinatura anterior já encerrada não é cancelada de novo", async () => {
-    const cancel = vi.fn(async () => ({}));
-    const { send, provisionClient } = webhook("checkout.session.completed", session, {
-      subscriptions: { retrieve: async () => stripeSubscription({ status: "canceled" }), cancel },
+  it("pagamento pendente não libera a reserva e não provisiona", async () => {
+    const { send, deletes, provisionClient } = webhook("checkout.session.completed", {
+      ...session, payment_status: "unpaid", metadata: { ...session.metadata, accountUserId: "u1", checkoutHoldId: "hold1" },
     });
-    await send();
-    await provisionClient.mock.calls[0][0].cancelStripeSubscription("sub_antiga");
-    expect(cancel).not.toHaveBeenCalled();
+    expect((await send()).status).toBe(200);
+    expect(provisionClient).not.toHaveBeenCalled();
+    expect(deletes).toEqual([]);
+  });
+
+  it("expiração confirmada libera apenas a reserva exata e não cria acesso", async () => {
+    const { send, deletes, provisionClient } = webhook("checkout.session.expired", {
+      metadata: { accountUserId: "u1", checkoutHoldId: "hold1" },
+    });
+    expect((await send()).status).toBe(200);
+    expect(provisionClient).not.toHaveBeenCalled();
+    expect(deletes).toEqual([[["id", "hold1"], ["user_id", "u1"], ["environment", "production"]]]);
+  });
+
+  it("não cria acesso recorrente nem libera reserva se não puder consultar a Stripe", async () => {
+    const { send, deletes, provisionClient } = webhook("checkout.session.completed", session, {
+      subscriptions: { retrieve: async () => { throw new Error("indisponível"); } },
+    });
+    expect((await send()).status).toBe(500);
+    expect(provisionClient).not.toHaveBeenCalled();
+    expect(deletes).toEqual([]);
   });
 });
 
 describe("cancelamento pelo cliente", () => {
   const start = 1_800_000_000;
   function cancelFn(subscription: Row | null, user: Row | null = { id: "u1" }) {
-    const updates: Array<{ row: Row; filter: [string, unknown] }> = [];
+    const updates: Array<{ row: Row; filters: Array<[string, unknown]> }> = [];
     const filters: Array<[string, unknown]> = [];
     const update = vi.fn(async () => ({ id: "sub_1", items: { data: [{ current_period_end: start + 30 * DAY }] } }));
     const cancel = vi.fn();
     const stripeClient = vi.fn(() => ({ subscriptions: { update, cancel } }));
+    const ownId = "01966e24-468c-7301-8a54-3a17598eb000";
+    const selectQuery = {
+      eq: (key: string, value: unknown) => { filters.push([key, value]); return selectQuery; },
+      maybeSingle: async () => ({
+        data: filters.some(([key, value]) => key === "id" && value === ownId) ? subscription : null,
+        error: null,
+      }),
+    };
     const { handler } = run("supabase/functions/cancel-subscription/index.ts", {
       corsHeaders: {},
       createStripeClient: stripeClient,
       createClient: () => ({
         auth: { getUser: async () => ({ data: { user } }) },
         from: () => ({
-          select: () => ({ eq: (key: string, value: unknown) => { filters.push([key, value]); return { limit: () => ({ maybeSingle: async () => ({ data: subscription, error: null }) }) }; } }),
-          update: (row: Row) => ({ eq: async (key: string, value: unknown) => { updates.push({ row, filter: [key, value] }); return { error: null }; } }),
+          select: () => selectQuery,
+          update: (row: Row) => {
+            const filters: Array<[string, unknown]> = [];
+            const query = {
+              eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
+              then: (resolve: (value: unknown) => void) => resolve({ error: null }),
+            };
+            updates.push({ row, filters });
+            return query;
+          },
         }),
       }),
     });
-    const send = (auth = true) => handler!(new Request("https://example.test/cancel", {
+    const send = (auth = true, subscriptionId = ownId) => handler!(new Request("https://example.test/cancel", {
       method: "POST", headers: auth ? { Authorization: "Bearer token-do-cliente" } : {},
+      body: JSON.stringify({ subscriptionId }),
     }));
     return { send, update, cancel, stripeClient, updates, filters };
   }
@@ -233,7 +268,7 @@ describe("cancelamento pelo cliente", () => {
     const response = await send();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ cancelAtPeriodEnd: true, accessUntil: at(start + 30 * DAY) });
-    expect(filters).toEqual([["user_id", "u1"]]); // só a assinatura de quem pediu
+    expect(filters).toEqual([["user_id", "u1"], ["id", "01966e24-468c-7301-8a54-3a17598eb000"]]);
     expect(stripeClient).toHaveBeenCalledWith("live");
     expect(update).toHaveBeenCalledWith("sub_1", { cancel_at_period_end: true });
     expect(cancel).not.toHaveBeenCalled(); // nunca encerra de imediato
@@ -261,6 +296,18 @@ describe("cancelamento pelo cliente", () => {
   ])("%s: nada a cancelar", async (_name, subscription) => {
     const { send, update } = cancelFn(subscription);
     expect((await send()).status).toBe(409);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("UUID de outro contrato não chama a Stripe", async () => {
+    const { send, update } = cancelFn(active);
+    expect((await send(true, "01966e24-468c-7301-8a54-3a17598eb001")).status).toBe(409);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("sem contrato selecionado não tenta o primeiro da conta", async () => {
+    const { send, update } = cancelFn(active);
+    expect((await send(true, "")).status).toBe(400);
     expect(update).not.toHaveBeenCalled();
   });
 

@@ -53,6 +53,16 @@ describe("catálogo e retorno do checkout", () => {
     })));
   });
 
+  it("avisa sobre contrato existente sem instruir a repetir o pagamento", async () => {
+    const response = new Response(JSON.stringify({ code: "RECURRING_CONTRACT_EXISTS_OR_PENDING" }), { status: 409 });
+    mock.invoke.mockResolvedValueOnce(catalog()).mockResolvedValueOnce({ error: { context: response } });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Assinar" }));
+    await waitFor(() => expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({
+      description: expect.stringContaining("Consulte seu Perfil"),
+    })));
+  });
+
   it("exibe o aviso pendente sem prometer e-mail, com acesso ao Perfil e conteúdo para cliente", async () => {
     mock.invoke.mockResolvedValue(catalog([]));
     show("/assinatura?checkout=sucesso");

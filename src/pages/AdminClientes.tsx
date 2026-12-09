@@ -12,9 +12,9 @@ import { Users, UserPlus, Search, Mail, MoreHorizontal, Loader2, Power, PowerOff
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { ClientDetailSheet, type ClientDetailTarget } from "@/components/admin/ClientDetailSheet";
-
+import { ClientDetailSheet, type ClientDetailTarget, type ClientSubscription } from "@/components/admin/ClientDetailSheet";
 import { StaffInviteDialog } from "@/components/admin/StaffInviteDialog";
+import { catalogEnvironment } from "@/lib/subscriptionPlans";
 
 type ClientRow = ClientDetailTarget;
 
@@ -54,10 +54,15 @@ const AdminClientes = () => {
       return;
     }
 
-    // Get subscriptions
-    const { data: subs } = await supabase
+    const { data: subs, error: subsError } = await supabase
       .from("subscriptions")
-      .select("user_id, plan_name, status");
+      .select("id, user_id, plan_name, status, plan_code, expires_at, environment, stripe_subscription_id, stripe_customer_id, stripe_price_id, stripe_product_id");
+
+    if (subsError) {
+      toast({ title: "Não foi possível carregar as assinaturas", variant: "destructive" });
+      setLoading(false);
+      return;
+    }
 
     // Get calculation counts
     const { data: calcs } = await supabase
@@ -68,6 +73,11 @@ const AdminClientes = () => {
     const { data: roles, error: rolesError } = await supabase
       .from("user_roles")
       .select("user_id, role");
+    if (rolesError) {
+      toast({ title: "Não foi possível identificar as contas de clientes", variant: "destructive" });
+      setLoading(false);
+      return;
+    }
 
     if (rolesError) {
       setClients([]);
@@ -83,7 +93,28 @@ const AdminClientes = () => {
         .map(r => r.user_id)
     );
 
-    const subsMap = new Map((subs || []).map(s => [s.user_id, s]));
+    const subsMap = new Map<string, ClientSubscription[]>();
+    const environment = catalogEnvironment();
+    for (const row of subs || []) {
+      if (row.environment !== environment && !(environment === "production" && row.environment === null)) continue;
+      const contract: ClientSubscription = {
+        id: row.id,
+        plan_name: row.plan_name,
+        status: row.status,
+        expires_at: row.expires_at,
+        manual: !row.plan_code && !row.stripe_subscription_id && !row.stripe_customer_id &&
+          !row.stripe_price_id && !row.stripe_product_id,
+      };
+      const current = subsMap.get(row.user_id) ?? [];
+      current.push(contract);
+      subsMap.set(row.user_id, current);
+    }
+    const timestamp = Date.now();
+    for (const group of subsMap.values()) {
+      const active = (s: ClientSubscription) => s.status === "active" &&
+        (!s.expires_at || new Date(s.expires_at).getTime() > timestamp);
+      group.sort((a, b) => Number(active(b)) - Number(active(a)) || a.plan_name.localeCompare(b.plan_name, "pt-BR"));
+    }
 
     // Count calculations per user
     const calcCounts = new Map<string, number>();
@@ -94,7 +125,6 @@ const AdminClientes = () => {
     const clientRows: ClientRow[] = (profiles || [])
       .filter(p => clientIds.has(p.user_id) && !adminIds.has(p.user_id))
       .map(p => {
-        const sub = subsMap.get(p.user_id);
         return {
           user_id: p.user_id,
           full_name: p.full_name,
@@ -105,8 +135,7 @@ const AdminClientes = () => {
           phone: p.phone,
           is_active: p.is_active,
           created_at: p.created_at,
-          plan_name: sub?.plan_name ?? null,
-          sub_status: sub?.status ?? null,
+          subscriptions: subsMap.get(p.user_id) ?? [],
           calc_count: calcCounts.get(p.user_id) || 0,
         };
       });
@@ -164,9 +193,9 @@ const AdminClientes = () => {
     }
   };
 
-  const handleUpdatePlan = async (userId: string, planName: string) => {
+  const handleUpdatePlan = async (userId: string, subscriptionId: string, planName: string) => {
     const { data, error } = await supabase.functions.invoke("manage-clients", {
-      body: { action: "update-subscription", userId, planName },
+      body: { action: "update-subscription", userId, subscriptionId, planName },
     });
 
     if (error || data?.error) {
@@ -313,10 +342,16 @@ const AdminClientes = () => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        {client.plan_name && client.sub_status ? (
-                          <Badge variant="outline" className={statusColor(client.sub_status)}>
-                            {client.plan_name} ({statusLabel(client.sub_status)})
-                          </Badge>
+                        {client.subscriptions.length > 0 ? (
+                          <ul className="flex flex-wrap gap-1">
+                            {client.subscriptions.map((contract) => (
+                              <li key={contract.id}>
+                                <Badge variant="outline" className={statusColor(contract.status)}>
+                                  {contract.plan_name} ({statusLabel(contract.status)})
+                                </Badge>
+                              </li>
+                            ))}
+                          </ul>
                         ) : (
                           <span className="text-xs text-muted-foreground">Sem assinatura registrada</span>
                         )}
@@ -345,13 +380,13 @@ const AdminClientes = () => {
                                 )}
                               </DropdownMenuItem>
                             )}
-                            {canManagePlans && (
+                            {canManagePlans && client.subscriptions.length === 1 && client.subscriptions[0].manual && (
                               <>
-                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, "Básico")}>
-                                  Plano Básico
+                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, client.subscriptions[0].id, "Básico")}>
+                                  Plano manual Básico
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, "Premium")}>
-                                  Plano Premium
+                                <DropdownMenuItem onClick={() => handleUpdatePlan(client.user_id, client.subscriptions[0].id, "Premium")}>
+                                  Plano manual Premium
                                 </DropdownMenuItem>
                               </>
                             )}
