@@ -19,10 +19,10 @@ const toIso = (seconds: unknown) =>
 const statusMap: Record<string, "active" | "trial" | "expired" | "cancelled"> = {
   trialing: "trial",
   active: "active",
-  past_due: "active",
+  past_due: "expired",
   canceled: "cancelled",
   unpaid: "expired",
-  incomplete: "trial",
+  incomplete: "expired",
   incomplete_expired: "expired",
   paused: "expired",
 };
@@ -38,6 +38,8 @@ function subscriptionFields(subscription: any) {
   const periodEnd = item?.current_period_end ?? subscription.current_period_end;
   return {
     status: statusMap[subscription.status] ?? "expired",
+    // Inadimplência suspende acesso, sem vender outro contrato recuperável.
+    stripe_recovery_pending: !["active", "trialing", "canceled", "incomplete_expired"].includes(subscription.status),
     billing_period: item?.price?.recurring?.interval === "year" ? "anual" : "mensal",
     stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : null,
     stripe_product_id: typeof item?.price?.product === "string" ? item.price.product : null,
@@ -58,6 +60,36 @@ async function updateSubscriptionFromStripe(subscription: any, env: "test" | "pr
     // Cancelamento definitivo é terminal para o mesmo contrato na Stripe.
     .neq("status", "cancelled");
   if (error) throw new Error(`subscription sync failed: ${error.message}`);
+}
+
+type StripeReference = string | { id?: unknown } | null | undefined;
+
+function subscriptionReference(value: StripeReference): string | null {
+  const id = typeof value === "string" ? value : value?.id;
+  return typeof id === "string" && id.startsWith("sub_") ? id : null;
+}
+
+function invoiceSubscriptionId(invoice: {
+  parent?: { type?: string; subscription_details?: { subscription?: StripeReference } | null } | null;
+  subscription?: StripeReference;
+}): string | null {
+  // Formato atual do Invoice e compatibilidade com eventos históricos.
+  if (invoice.parent) {
+    return invoice.parent.type === "subscription_details"
+      ? subscriptionReference(invoice.parent.subscription_details?.subscription)
+      : null;
+  }
+  return subscriptionReference(invoice.subscription);
+}
+
+async function retrieveScopedSubscription(env: StripeEnv, subscriptionId: string) {
+  // Os eventos podem chegar fora de ordem. Não restaurar acesso a partir de
+  // um payload antigo, nem bloquear por uma fatura já recuperada.
+  const current = await createStripeClient(env).subscriptions.retrieve(subscriptionId);
+  if (current.id !== subscriptionId || current.livemode !== (env === "live")) {
+    throw new Error("Assinatura Stripe retornada não corresponde ao ambiente ou contrato");
+  }
+  return current;
 }
 
 async function releaseCheckoutHold(session: any, env: "test" | "production") {
@@ -201,6 +233,7 @@ Deno.serve(async (req) => {
               stripeSubscriptionId: providerSubscriptionId,
               status: details.status,
               billingPeriod: details.billing_period,
+              stripeRecoveryPending: details.stripe_recovery_pending,
               stripeProductId: details.stripe_product_id,
               stripePriceId: details.stripe_price_id,
               currentPeriodStart: details.current_period_start,
@@ -232,19 +265,22 @@ Deno.serve(async (req) => {
           break;
         case "customer.subscription.created":
         case "customer.subscription.updated": {
-          // Os avisos podem chegar fora da ordem. A leitura atual impede que
-          // um aviso atrasado reverta datas correntes ou o cancelamento agendado.
-          const subscription = await createStripeClient(env).subscriptions.retrieve(event.data.object.id);
-          await updateSubscriptionFromStripe(subscription, catalogEnv);
+          const id = subscriptionReference(event.data.object);
+          if (!id) throw new Error("Evento de assinatura sem identificador Stripe");
+          await updateSubscriptionFromStripe(await retrieveScopedSubscription(env, id), catalogEnv);
           break;
         }
         case "customer.subscription.deleted":
           await updateSubscriptionFromStripe({ ...event.data.object, status: "canceled" }, catalogEnv);
           break;
         case "invoice.paid":
-        case "invoice.payment_failed":
+        case "invoice.payment_failed": {
+          const id = invoiceSubscriptionId(event.data.object);
+          if (id) await updateSubscriptionFromStripe(await retrieveScopedSubscription(env, id), catalogEnv);
+          break;
+        }
         case "checkout.session.async_payment_failed":
-          console.log("evento de fatura registrado:", event.type);
+          console.log("checkout não pago:", event.type);
           break;
         default:
           console.log("evento não tratado:", event.type);

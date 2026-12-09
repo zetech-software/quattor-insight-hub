@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const admin = createClient(backendUrl, serviceKey);
     const { data: subscription, error } = await admin
       .from("subscriptions")
-      .select("id, status, environment, stripe_subscription_id, cancel_at_period_end, current_period_end")
+      .select("id, status, environment, stripe_subscription_id, stripe_recovery_pending, cancel_at_period_end, current_period_end")
       .eq("user_id", caller.id)
       .eq("id", subscriptionId)
       .maybeSingle();
@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     const environment = subscription?.environment;
     if (
       !subscription?.stripe_subscription_id ||
-      (subscription.status !== "active" && subscription.status !== "trial") ||
+      (subscription.status !== "active" && subscription.status !== "trial" && subscription.stripe_recovery_pending !== true) ||
       (environment !== "test" && environment !== "production")
     ) {
       return json({ error: "Não há assinatura com renovação automática para cancelar." }, 409);
