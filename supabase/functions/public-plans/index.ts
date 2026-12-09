@@ -18,9 +18,14 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
+  if (req.method !== "GET") return json({ error: "Método não permitido." }, 405);
+
   try {
     const url = new URL(req.url);
     const rawEnv = url.searchParams.get("env");
+    if (rawEnv && !["production", "live", "test", "sandbox"].includes(rawEnv)) {
+      return json({ error: "Ambiente do catálogo inválido." }, 400);
+    }
     const environment = rawEnv === "production" || rawEnv === "live" ? "production" : "test";
 
     const backendUrl = Deno.env.get("SUPABASE_URL");

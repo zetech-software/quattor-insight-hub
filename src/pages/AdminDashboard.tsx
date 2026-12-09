@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertCircle, Calculator, CreditCard, Loader2, TrendingUp, Users } from "lucide-react";
+import { Activity, AlertCircle, Calculator, ChevronDown, CreditCard, Loader2, TrendingUp, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
-import { adminDashboardStatsSchema, dashboardPeriods, type DashboardPeriod } from "@/lib/adminDashboardStats";
+import { databaseClient as supabase } from "@/lib/databaseClient";
+import { adminDashboardStatsSchema, adminDashboardUsageClientsSchema, dashboardPeriods, type DashboardPeriod } from "@/lib/adminDashboardStats";
 import { formatLocalDate } from "@/lib/calculationExport";
 
 const chartConfig = {
@@ -25,6 +25,8 @@ const dateTimeFormat = new Intl.DateTimeFormat("pt-BR", {
 const AdminDashboard = () => {
   const { user } = useAuth();
   const [period, setPeriod] = useState<DashboardPeriod>(30);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [usagePage, setUsagePage] = useState(1);
   const query = useQuery({
     queryKey: ["admin-dashboard-stats", user?.id, period],
     enabled: !!user?.id,
@@ -37,6 +39,25 @@ const AdminDashboard = () => {
     },
   });
   const stats = query.data;
+  const usageAsOf = stats?.usageAsOf;
+  const usageQuery = useQuery({
+    queryKey: ["admin-dashboard-usage-clients", user?.id, period, usageAsOf, usagePage],
+    enabled: !!user?.id && usageOpen && !!usageAsOf && !query.isError,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (!usageAsOf) throw new Error("A consulta de indicadores ainda não foi concluída.");
+      const { data, error } = await supabase.rpc("admin_dashboard_usage_clients", {
+        _days: period,
+        _page: usagePage,
+        _as_of: usageAsOf,
+      }).abortSignal(signal);
+      if (error) throw error;
+      const result = adminDashboardUsageClientsSchema.parse(data);
+      if (result.page !== usagePage) throw new Error("A resposta retornou uma página diferente da solicitada.");
+      return result;
+    },
+  });
+  const usage = usageQuery.data;
 
   const statCards = stats ? [
     {
@@ -55,6 +76,7 @@ const AdminDashboard = () => {
     },
     {
       title: "Clientes que fizeram conferências",
+      details: "usage" as const,
       value: stats.clientsWithUsage,
       note: "Contas distintas no período selecionado",
       icon: Activity,
@@ -86,7 +108,10 @@ const AdminDashboard = () => {
               onChange={(event) => {
                 const selected = Number(event.target.value);
                 const nextPeriod = dashboardPeriods.find((option) => option === selected);
-                if (nextPeriod !== undefined) setPeriod(nextPeriod);
+                if (nextPeriod !== undefined) {
+                  setPeriod(nextPeriod);
+                  setUsagePage(1);
+                }
               }}
             >
               {dashboardPeriods.map((days) => <option key={days} value={days}>Últimos {days} dias</option>)}
@@ -116,15 +141,116 @@ const AdminDashboard = () => {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {statCards.map((stat) => (
                 <Card key={stat.title}>
-                  <CardContent className="p-5">
-                    <stat.icon className={`mb-3 h-5 w-5 ${stat.color}`} aria-hidden="true" />
-                    <p className="font-heading text-2xl font-bold">{numberFormat.format(stat.value)}</p>
-                    <p className="mt-1 text-sm font-medium">{stat.title}</p>
-                    <p className="text-xs text-muted-foreground">{stat.note}</p>
-                  </CardContent>
+                  {"details" in stat ? (
+                    <button
+                      type="button"
+                      className="block h-full w-full rounded-lg p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:bg-muted/40"
+                      aria-label={stat.title}
+                      aria-describedby="dashboard-usage-count"
+                      aria-expanded={usageOpen}
+                      aria-controls="dashboard-usage-clients"
+                      onClick={() => {
+                        if (!usageOpen) setUsagePage(1);
+                        setUsageOpen(!usageOpen);
+                      }}
+                    >
+                      <span className="mb-3 flex items-center justify-between">
+                        <stat.icon className={`h-5 w-5 ${stat.color}`} aria-hidden="true" />
+                        <ChevronDown className={`h-4 w-4 transition-transform ${usageOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                      </span>
+                      <span className="block font-heading text-2xl font-bold" id="dashboard-usage-count">
+                        {numberFormat.format(stat.value)}
+                      </span>
+                      <span className="mt-1 block text-sm font-medium">{stat.title}</span>
+                      <span className="block text-xs text-muted-foreground">{stat.note}</span>
+                      <span className="mt-2 block text-xs font-medium text-primary">
+                        {usageOpen ? "Ocultar lista de clientes" : "Ver lista de clientes"}
+                      </span>
+                    </button>
+                  ) : (
+                    <CardContent className="p-5">
+                      <stat.icon className={`mb-3 h-5 w-5 ${stat.color}`} aria-hidden="true" />
+                      <p className="font-heading text-2xl font-bold">{numberFormat.format(stat.value)}</p>
+                      <p className="mt-1 text-sm font-medium">{stat.title}</p>
+                      <p className="text-xs text-muted-foreground">{stat.note}</p>
+                    </CardContent>
+                  )}
                 </Card>
               ))}
             </div>
+
+            <section id="dashboard-usage-clients" hidden={!usageOpen} aria-labelledby="dashboard-usage-title">
+              {usageOpen && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle id="dashboard-usage-title" className="text-base font-heading">
+                      Clientes com conferências no período
+                    </CardTitle>
+                    <CardDescription>Últimos {period} dias, incluindo hoje, no horário de Brasília.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {usageQuery.isPending ? (
+                      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Carregando lista de clientes…
+                      </p>
+                    ) : usageQuery.isError || !usage ? (
+                      <div className="space-y-3">
+                        <p role="alert" className="flex items-center gap-2 text-sm font-medium">
+                          <AlertCircle className="h-4 w-4 text-destructive" aria-hidden="true" />
+                          Não foi possível carregar a lista de clientes.
+                        </p>
+                        <Button variant="outline" size="sm" disabled={usageQuery.isFetching} onClick={() => void usageQuery.refetch()}>
+                          {usageQuery.isFetching ? "Carregando…" : "Tentar novamente"}
+                        </Button>
+                      </div>
+                    ) : usage.totalClients === 0 ? (
+                      <p className="text-sm text-muted-foreground">Nenhum cliente fez conferências neste período.</p>
+                    ) : (
+                      <div className="space-y-4">
+                        {usage.clients.length > 0 ? (
+                          <ul className="divide-y">
+                            {usage.clients.map((client) => (
+                              <li key={client.userId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+                                <div className="min-w-0 flex-1">
+                                  <p className="break-words text-sm font-medium">{client.label}</p>
+                                  {client.name && <p className="break-words text-xs text-muted-foreground">{client.name}</p>}
+                                </div>
+                                <div className="text-sm">
+                                  <p className="font-medium tabular-nums">
+                                    {numberFormat.format(client.conferenceCount)} {client.conferenceCount === 1 ? "conferência" : "conferências"}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Última: <time dateTime={client.lastConferenceAt}>
+                                      {dateTimeFormat.format(new Date(client.lastConferenceAt))}
+                                    </time>
+                                  </p>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">Nenhum cliente nesta página.</p>
+                        )}
+                        <nav aria-label="Paginação da lista de clientes" className="flex flex-wrap items-center justify-between gap-3">
+                          <p role="status" className="text-sm text-muted-foreground">
+                            {numberFormat.format(usage.totalClients)} {usage.totalClients === 1 ? "cliente" : "clientes"} · Página {usage.page}
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" disabled={usage.page <= 1} onClick={() => setUsagePage(usage.page - 1)}>
+                              Anterior
+                            </Button>
+                            <Button variant="outline" size="sm" disabled={usage.page * usage.pageSize >= usage.totalClients} onClick={() => setUsagePage(usage.page + 1)}>
+                              Próxima
+                            </Button>
+                          </div>
+                        </nav>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            </section>
 
             <Card>
               <CardHeader>
