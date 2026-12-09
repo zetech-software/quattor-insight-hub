@@ -134,6 +134,20 @@
       "when": 1796824382881,
       "tag": "0018_apply_skipped_0016_0017",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796828100000,
+      "tag": "0019_stripe_recovery_reserves_contract_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796841800000,
+      "tag": "0020_subscription_plans_payment_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ const suites = [
   "staff_first_access.sql",
   "paid_content_environments.sql",
   "independent_recurring_contracts.sql",
+  "catchup_recovery_content.sql",
 ];
 
 for (const suite of suites) {
