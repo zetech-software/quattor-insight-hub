@@ -3,12 +3,14 @@
 ## Preparação e entrega
 
 1. Uma conta de proprietário já ativa e com e-mail confirmado abre **Clientes → Preparar acesso sem e-mail**.
-2. Confirma por canal autorizado a identidade e o e-mail que a pessoa controla. Esse e-mail é o identificador de login. O fluxo de preparação não envia mensagens.
+2. Confirma por canal autorizado a identidade e reserva para a pessoa um login único no formato de e-mail. Esse login pode ser apenas um identificador interno, sem caixa postal. Verifique com quem administra o domínio que o endereço não encaminha mensagens a terceiros nem a uma caixa geral. O fluxo não envia mensagens.
 3. Gera no gerenciador autorizado uma senha temporária forte, exclusiva para a conta, e a informa no formulário. O sistema não gera nem devolve a senha e não a inclui em logs ou metadados.
 4. Após a confirmação de que a conta foi preparada, entrega a senha ao titular por um canal seguro aprovado, individualmente. Não publicar credenciais em grupos, documentos ou tickets.
 5. A pessoa entra no endereço oficial, é encaminhada para **Definir nova senha**, e escolhe a própria senha. Antes da troca, o servidor não atribui o perfil final. A preparação e a ativação ficam registradas sem a senha em claro.
 
 Usar **Proprietário** para cada sócio, **Equipe Técnica** para consulta do painel interno e **Cliente** para a conta operacional separada, com os dados da empresa real confirmados. Preparar login não cria plano, altera cobrança ou libera produto pago. A equipe técnica não deve usar a conta compartilhada de proprietário.
+
+Para um login sem caixa postal, o titular não deve depender de **Esqueceu a senha?**. Em caso de perda, encaminhe a recuperação ao responsável pelo acesso, que deve confirmar a identidade antes de redefini-lo.
 
 Este fluxo é diferente de **Convidar Cliente**, que continua enviando seu próprio e-mail de convite quando acionado. Não usar esse botão para contas cuja entrega será manual.
 

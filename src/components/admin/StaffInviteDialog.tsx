@@ -71,7 +71,7 @@ export function StaffInviteDialog() {
         <DialogHeader>
           <DialogTitle>Preparar acesso individual</DialogTitle>
           <DialogDescription>
-            Nenhum e-mail será enviado. Use uma senha temporária exclusiva, gerada no seu gerenciador, e compartilhe somente com o titular pelo canal seguro combinado.
+            O login não precisa ter caixa de e-mail. Nenhuma mensagem será enviada. Use uma senha temporária exclusiva e entregue ao titular pelo canal seguro combinado.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={provision}>
@@ -81,7 +81,7 @@ export function StaffInviteDialog() {
               onChange={(e) => setFullName(e.target.value)} disabled={busy} required />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="staff-email">E-mail usado no login</Label>
+            <Label htmlFor="staff-email">Login (formato de e-mail)</Label>
             <Input id="staff-email" type="email" autoComplete="off" maxLength={254} value={email}
               onChange={(e) => { setEmail(e.target.value); setVerifiedRecipient(false); }} disabled={busy} required />
           </div>
@@ -104,7 +104,7 @@ export function StaffInviteDialog() {
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={verifiedRecipient} disabled={busy}
               onChange={(e) => setVerifiedRecipient(e.target.checked)} required />
-            Confirmei a identidade do titular e o e-mail que ele controla.
+            Confirmei a identidade do titular e que este login foi reservado para ele.
           </label>
           {errorText && <p role="alert" className="text-sm text-destructive">{errorText}</p>}
           <Button type="submit" className="w-full" disabled={busy || !verifiedRecipient}>

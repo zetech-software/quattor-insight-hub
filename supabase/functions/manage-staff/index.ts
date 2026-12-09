@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
     if (authError || !user) return json(401, { error: "Sessão inválida." });
 
     const values = normalizeInvitation(await req.json().catch(() => null));
-    if (!values) return json(400, { error: "Informe nome, e-mail verificado, perfil e senha temporária forte." });
+    if (!values) return json(400, { error: "Informe nome, login confirmado, perfil e senha temporária forte." });
 
     const serviceClient = createClient(serviceUrl, serviceKey);
     const { data: preflight, error: preflightError } = await serviceClient.rpc(
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
 
     const nonce = crypto.randomUUID();
 
-    // Provision silently. The owner confirms the mailbox out of band and
+    // Provision silently. The owner verifies the recipient and reserves the login out of band. The owner
     // keeps the credential in their approved password manager. Auth receives
     // the secret, never our logs, response, metadata or audit table.
     const { data: invited, error: inviteError } = await serviceClient.auth.admin.createUser({
